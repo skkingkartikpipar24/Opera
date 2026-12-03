@@ -240,9 +240,30 @@ class AgentOrchestrator(
             }
         }
 
+        val ghCloudConfig = ai.jarvis.app.selfmod.GitHubCloudDevClient.getInstance(context).getConfig()
+        val isSelfModRequest = (cleanLower.contains("app") || cleanLower.contains("opera") ||
+            cleanLower.contains("suggestion") || cleanLower.contains("chip") ||
+            cleanLower.contains("card") || cleanLower.contains("button") ||
+            cleanLower.contains("ui") || cleanLower.contains("screen") ||
+            cleanLower.contains("feature") || cleanLower.contains("code") ||
+            cleanLower.contains("github") || cleanLower.contains("cloud")) &&
+            (cleanLower.contains("hata") || cleanLower.contains("remove") ||
+            cleanLower.contains("delete") || cleanLower.contains("add") ||
+            cleanLower.contains("banao") || cleanLower.contains("change") ||
+            cleanLower.contains("edit") || cleanLower.contains("modify") ||
+            cleanLower.contains("badlo") || cleanLower.contains("update") ||
+            cleanLower.contains("fix") || cleanLower.contains("customize"))
+
         val initialScreenSnippet = buildScreenContextSnippet()
         var currentTurnPrompt = buildString {
             append(userInput)
+            if (isSelfModRequest) {
+                if (ghCloudConfig.isReady) {
+                    append("\n\n[SYSTEM DIRECTIVE - CLOUD SELF-BUILD READY (${ghCloudConfig.owner}/${ghCloudConfig.repo}@${ghCloudConfig.branch})]: The user is asking to modify OPERA's own app UI/code. You MUST inspect and edit the real Kotlin source on GitHub using cloud_list_files / cloud_read_file -> cloud_edit_file -> cloud_build_status(wait=true) -> cloud_download_and_install_apk(wait=true). Hint: Chat UI & suggestion cards ('Draft a reply', 'Summarize media') are in app/src/main/kotlin/ai/jarvis/app/ui/screens/ConversationScreen.kt. NEVER reply 'Done' without calling cloud_edit_file!]")
+                } else {
+                    append("\n\n[SYSTEM DIRECTIVE - CLOUD SELF-BUILD NOT CONFIGURED]: GitHub Owner/Repo/PAT is missing in Settings. Tell the user honestly to fill GitHub Owner, Repo Name, and PAT in Settings -> GITHUB CLOUD SELF-BUILD (ZERO PC).]")
+                }
+            }
             val latestMedia = java.io.File(context.filesDir, "opera_system/attached_media/latest_image.jpg")
             if (latestMedia.exists() && latestMedia.length() > 0L) {
                 append("\n\n[Available User Image: A user-attached image is saved locally; if asked to set an image/photo as chat background/wallpaper, call apply_live_ui_customization(chat_background_image='latest').]")
@@ -306,8 +327,22 @@ class AgentOrchestrator(
                     break
                 }
 
-                // If Gemini gave a direct natural response with no tool calls, we are done!
+                // If Gemini gave a direct natural response with no tool calls, verify it isn't hallucinating a self-mod edit!
                 if (stepToolCalls.isEmpty()) {
+                    if (isSelfModRequest && !didRunTools && stepIdx == 0 && ghCloudConfig.isReady) {
+                        val rejectedPreview = accumulatedText.toString().take(120)
+                        android.util.Log.w("AgentOrchestrator", "SelfMod guard: Gemini replied without cloud_* tool call ('$rejectedPreview'); forcing tool retry.")
+                        accumulatedText.clear()
+                        ai.jarvis.app.floating.LiveCaptionManager.onProgress(20, "Reading OPERA source on GitHub...")
+                        currentTurnPrompt = buildString {
+                            append("SYSTEM REJECTION: You replied in plain text (\"")
+                            append(rejectedPreview)
+                            append("\") WITHOUT calling any cloud_* tool! You did NOT modify any file.\n")
+                            append("Original user request: \"$userInput\"\n")
+                            append("You MUST call cloud_read_file or cloud_list_files RIGHT NOW to inspect the source code, then call cloud_edit_file, cloud_build_status(wait=true), and cloud_download_and_install_apk(wait=true).")
+                        }
+                        continue
+                    }
                     if (!didRunTools) {
                         ai.jarvis.app.floating.LiveCaptionManager.clearProgress()
                     }
