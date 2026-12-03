@@ -556,14 +556,6 @@ fun ConversationScreen(
                             textCol = textCol,
                             mutedCol = mutedCol
                         )
-                                Text(
-                                    text = "Search",
-                                    color = if (isSearchActive) accentCol else textCol,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
                     }
                 }
 
