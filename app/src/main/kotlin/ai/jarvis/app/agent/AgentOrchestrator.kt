@@ -241,25 +241,47 @@ class AgentOrchestrator(
         }
 
         val ghCloudConfig = ai.jarvis.app.selfmod.GitHubCloudDevClient.getInstance(context).getConfig()
-        val isSelfModRequest = (cleanLower.contains("app") || cleanLower.contains("opera") ||
+        val hasUiTarget = cleanLower.contains("app") || cleanLower.contains("opera") ||
             cleanLower.contains("suggestion") || cleanLower.contains("chip") ||
             cleanLower.contains("card") || cleanLower.contains("button") ||
-            cleanLower.contains("ui") || cleanLower.contains("screen") ||
-            cleanLower.contains("feature") || cleanLower.contains("code") ||
-            cleanLower.contains("github") || cleanLower.contains("cloud")) &&
-            (cleanLower.contains("hata") || cleanLower.contains("remove") ||
+            cleanLower.contains("option") || cleanLower.contains("deepthink") ||
+            cleanLower.contains("search") || cleanLower.contains("menu") ||
+            cleanLower.contains("icon") || cleanLower.contains("bar") ||
+            cleanLower.contains("layout") || cleanLower.contains("panel") ||
+            cleanLower.contains("widget") || cleanLower.contains("media") ||
+            cleanLower.contains("+") || cleanLower.contains("ui") ||
+            cleanLower.contains("screen") || cleanLower.contains("feature") ||
+            cleanLower.contains("code") || cleanLower.contains("github") ||
+            cleanLower.contains("cloud")
+        val hasModAction = cleanLower.contains("hata") || cleanLower.contains("remove") ||
             cleanLower.contains("delete") || cleanLower.contains("add") ||
             cleanLower.contains("banao") || cleanLower.contains("change") ||
             cleanLower.contains("edit") || cleanLower.contains("modify") ||
             cleanLower.contains("badlo") || cleanLower.contains("update") ||
-            cleanLower.contains("fix") || cleanLower.contains("customize"))
+            cleanLower.contains("fix") || cleanLower.contains("customize") ||
+            cleanLower.contains("move") || cleanLower.contains("shift") ||
+            cleanLower.contains("daal") || cleanLower.contains("lagao")
+        val isThemeOnlyRequest = (cleanLower.contains("color") || cleanLower.contains("colour") ||
+            cleanLower.contains("theme") || cleanLower.contains("wallpaper") ||
+            cleanLower.contains("background") || cleanLower.contains("corner")) &&
+            !(cleanLower.contains("button") || cleanLower.contains("option") ||
+            cleanLower.contains("deepthink") || cleanLower.contains("search") ||
+            cleanLower.contains("menu") || cleanLower.contains("feature") ||
+            cleanLower.contains("code") || cleanLower.contains("move") ||
+            cleanLower.contains("shift"))
+        val isSelfModRequest = hasUiTarget && hasModAction
+        val isCodeSelfModRequest = isSelfModRequest && !isThemeOnlyRequest
 
         val initialScreenSnippet = buildScreenContextSnippet()
         var currentTurnPrompt = buildString {
             append(userInput)
             if (isSelfModRequest) {
                 if (ghCloudConfig.isReady) {
-                    append("\n\n[SYSTEM DIRECTIVE - CLOUD SELF-BUILD READY (${ghCloudConfig.owner}/${ghCloudConfig.repo}@${ghCloudConfig.branch})]: The user is asking to modify OPERA's own app UI/code. You MUST inspect and edit the real Kotlin source on GitHub using cloud_list_files / cloud_read_file -> cloud_edit_file -> cloud_build_status(wait=true) -> cloud_download_and_install_apk(wait=true). Hint: Chat UI & suggestion cards ('Draft a reply', 'Summarize media') are in app/src/main/kotlin/ai/jarvis/app/ui/screens/ConversationScreen.kt. NEVER reply 'Done' without calling cloud_edit_file!]")
+                    if (isCodeSelfModRequest) {
+                        append("\n\n[SYSTEM DIRECTIVE - CLOUD SELF-BUILD READY (${ghCloudConfig.owner}/${ghCloudConfig.repo}@${ghCloudConfig.branch})]: The user is asking for a structural/UI/code change in OPERA. Do NOT fake this with apply_live_ui_customization! You MUST inspect and edit the real Kotlin source on GitHub using cloud_read_file / cloud_list_files -> cloud_edit_file -> cloud_build_status(wait=true) -> cloud_download_and_install_apk(wait=true). Hint: Main chat UI, '+' Upload Media menu, DeepThink/Search pills, and suggestion cards are in app/src/main/kotlin/ai/jarvis/app/ui/screens/ConversationScreen.kt. NEVER reply 'Done' without calling cloud_edit_file!]")
+                    } else {
+                        append("\n\n[SYSTEM DIRECTIVE - UI/CLOUD SELF-BUILD READY (${ghCloudConfig.owner}/${ghCloudConfig.repo}@${ghCloudConfig.branch})]: Apply theme/color/wallpaper via apply_live_ui_customization, or use cloud_read_file -> cloud_edit_file if code changes are needed.]")
+                    }
                 } else {
                     append("\n\n[SYSTEM DIRECTIVE - CLOUD SELF-BUILD NOT CONFIGURED]: GitHub Owner/Repo/PAT is missing in Settings. Tell the user honestly to fill GitHub Owner, Repo Name, and PAT in Settings -> GITHUB CLOUD SELF-BUILD (ZERO PC).]")
                 }
@@ -282,11 +304,14 @@ class AgentOrchestrator(
         val executedStepsLog = mutableListOf<String>()
         val openedAppsThisTurn = mutableSetOf<String>()
         var didRunTools = false
+        var didRunCloudEdit = false
+        var cloudErrorEncountered: String? = null
+        var selfModRetries = 0
 
         var stepMediaItems: List<ai.jarvis.app.gemini.GeminiMediaItem>? = effectiveMediaItems
 
         try {
-            val maxToolSteps = 10
+            val maxToolSteps = 14
             for (stepIdx in 0 until maxToolSteps) {
                 val basePct = (12 + stepIdx * 9).coerceAtMost(88)
                 if (didRunTools) {
@@ -329,17 +354,16 @@ class AgentOrchestrator(
 
                 // If Gemini gave a direct natural response with no tool calls, verify it isn't hallucinating a self-mod edit!
                 if (stepToolCalls.isEmpty()) {
-                    if (isSelfModRequest && !didRunTools && stepIdx == 0 && ghCloudConfig.isReady) {
+                    if (isCodeSelfModRequest && ghCloudConfig.isReady && !didRunCloudEdit && cloudErrorEncountered == null && selfModRetries < 2) {
+                        selfModRetries++
                         val rejectedPreview = accumulatedText.toString().take(120)
-                        android.util.Log.w("AgentOrchestrator", "SelfMod guard: Gemini replied without cloud_* tool call ('$rejectedPreview'); forcing tool retry.")
+                        android.util.Log.w("AgentOrchestrator", "SelfMod guard (retry=$selfModRetries): Gemini did not call cloud_edit_file ('$rejectedPreview'); forcing cloud tool call.")
                         accumulatedText.clear()
                         ai.jarvis.app.floating.LiveCaptionManager.onProgress(20, "Reading OPERA source on GitHub...")
                         currentTurnPrompt = buildString {
-                            append("SYSTEM REJECTION: You replied in plain text (\"")
-                            append(rejectedPreview)
-                            append("\") WITHOUT calling any cloud_* tool! You did NOT modify any file.\n")
+                            append("SYSTEM REJECTION: You did NOT call cloud_edit_file or cloud_write_file! (apply_live_ui_customization cannot move/remove/add layout buttons or menus.)\n")
                             append("Original user request: \"$userInput\"\n")
-                            append("You MUST call cloud_read_file or cloud_list_files RIGHT NOW to inspect the source code, then call cloud_edit_file, cloud_build_status(wait=true), and cloud_download_and_install_apk(wait=true).")
+                            append("Call cloud_read_file(path='app/src/main/kotlin/ai/jarvis/app/ui/screens/ConversationScreen.kt', start_line=500, end_line=680) RIGHT NOW, then call cloud_edit_file, cloud_build_status(wait=true), and cloud_download_and_install_apk(wait=true).")
                         }
                         continue
                     }
@@ -375,6 +399,12 @@ class AgentOrchestrator(
                     }
                     if (call.name == "open_application" && result.success && requestedAppKey != null) {
                         openedAppsThisTurn.add(requestedAppKey)
+                    }
+                    if ((call.name == "cloud_edit_file" || call.name == "cloud_write_file") && result.success) {
+                        didRunCloudEdit = true
+                    }
+                    if (call.name.startsWith("cloud_") && !result.success) {
+                        cloudErrorEncountered = result.error ?: result.summary
                     }
                     lastToolExecution = result
 
