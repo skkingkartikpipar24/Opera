@@ -47,8 +47,10 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
     )
 
     fun configure(owner: String, repo: String, token: String, branch: String = "main"): GitHubCloudConfig {
-        val cleanOwner = owner.trim()
-        val cleanRepo = repo.trim().removeSuffix(".git")
+        val cleanOwner = owner.trim().trim('/')
+        val cleanRepo = repo.trim().removeSuffix(".git").trim('/').let {
+            if (it.contains("/")) it.substringAfterLast("/") else it
+        }
         val cleanToken = token.trim()
         val cleanBranch = branch.trim().ifBlank { "main" }
         prefs.edit()
@@ -362,11 +364,20 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
             val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val json = try { JSONObject(raw) } catch (_: Exception) { null }
             val ok = code in 200..299
+            android.util.Log.i("GitHubCloudDev", "$method $pathAndQuery -> HTTP $code")
+            val errMsg = if (ok) null else {
+                val baseMsg = json?.optString("message")?.ifBlank { "HTTP $code" } ?: "HTTP $code"
+                if (code == 404) {
+                    "$baseMsg (HTTP 404 on ${cfg.owner}/${cfg.repo}@${cfg.branch}). Verify Owner, Repo, Branch in Settings and make sure your PAT has Contents + Actions Read/Write access to this repo."
+                } else {
+                    baseMsg
+                }
+            }
             GitHubApiResult(
                 ok = ok,
                 body = raw,
                 json = json,
-                error = if (ok) null else json?.optString("message")?.ifBlank { "HTTP $code" } ?: "HTTP $code"
+                error = errMsg
             )
         } catch (e: Exception) {
             GitHubApiResult(ok = false, error = "GitHub API error: ${e.message}")
