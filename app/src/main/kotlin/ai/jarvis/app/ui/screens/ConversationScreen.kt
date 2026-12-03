@@ -285,32 +285,19 @@ fun ConversationScreen(
                         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                     )
 
-                    val recentItems = remember {
-                        mutableStateListOf(
-                            "Real Chat History & Menu Feature",
-                            "Video Editor Script Assistant",
-                            "Python Automation Pipeline",
-                            "UI Design System & Themes"
-                        )
-                    }
+                    val recentItems = listOf(
+                        "Real Chat History & Menu Feature",
+                        "Video Editor Script Assistant",
+                        "Python Automation Pipeline",
+                        "UI Design System & Themes"
+                    )
 
-                    // Save session when messages change or new chat
-                    LaunchedEffect(messages.size) {
-                        if (messages.size > 1) {
-                            val firstUserMsg = messages.firstOrNull { it.isUser }?.text ?: "New Conversation"
-                            val title = if (firstUserMsg.length > 28) firstUserMsg.take(28) + "..." else firstUserMsg
-                            if (!recentItems.contains(title)) {
-                                recentItems.add(0, title)
-                            }
-                        }
-                    }
-
-                    LazyColumn(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                     ) {
-                        items(recentItems) { title ->
+                        recentItems.forEach { title ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
