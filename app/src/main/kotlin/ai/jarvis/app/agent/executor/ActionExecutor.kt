@@ -108,6 +108,7 @@ class ActionExecutor(val context: Context) {
                 "configure_github_cloud" -> executeConfigureGitHubCloud(arguments)
                 "cloud_dev_status" -> executeCloudDevStatus()
                 "cloud_list_files" -> executeCloudListFiles(arguments)
+                "cloud_search_code" -> executeCloudSearchCode(arguments)
                 "cloud_read_file" -> executeCloudReadFile(arguments)
                 "cloud_edit_file" -> executeCloudEditFile(arguments)
                 "cloud_write_file" -> executeCloudWriteFile(arguments)
@@ -1364,6 +1365,15 @@ class ActionExecutor(val context: Context) {
         val res = ai.jarvis.app.selfmod.GitHubCloudDevClient.getInstance(context).listFiles(subdir, query)
         return if (res.ok) ActionExecutionResult.success("cloud_list_files", res.body)
         else ActionExecutionResult.failure("cloud_list_files", res.error ?: "Failed to list repo files")
+    }
+
+    private suspend fun executeCloudSearchCode(arguments: Map<String, Any?>): ActionExecutionResult {
+        val query = arguments["query"]?.toString()?.takeIf { it.isNotBlank() }
+            ?: return ActionExecutionResult.failure("cloud_search_code", "Missing 'query'.")
+        val subdir = arguments["subdir"]?.toString() ?: "app/src/main/kotlin"
+        val res = ai.jarvis.app.selfmod.GitHubCloudDevClient.getInstance(context).searchCode(query, subdir)
+        return if (res.ok) ActionExecutionResult.success("cloud_search_code", res.body)
+        else ActionExecutionResult.failure("cloud_search_code", res.error ?: "Failed to search repo code")
     }
 
     private suspend fun executeCloudReadFile(arguments: Map<String, Any?>): ActionExecutionResult {

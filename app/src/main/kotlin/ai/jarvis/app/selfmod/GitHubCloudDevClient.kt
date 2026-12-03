@@ -105,6 +105,63 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
         GitHubApiResult(ok = true, body = files.joinToString("\n"), json = out)
     }
 
+    suspend fun searchCode(query: String, subdir: String = "app/src/main/kotlin"): GitHubApiResult = withContext(Dispatchers.IO) {
+        val cfg = getConfig()
+        if (!cfg.isReady) return@withContext missingConfigError()
+        val q = query.trim()
+        if (q.isBlank()) return@withContext GitHubApiResult(ok = false, error = "Missing search query.")
+
+        val treeRes = apiRequest("GET", "/repos/${cfg.owner}/${cfg.repo}/git/trees/${cfg.branch}?recursive=1", cfg)
+        if (!treeRes.ok) return@withContext treeRes
+        val tree = treeRes.json?.optJSONArray("tree") ?: JSONArray()
+        val prefix = subdir.trim().replace("\\", "/").trim('/')
+        val candidatePaths = mutableListOf<String>()
+        for (i in 0 until tree.length()) {
+            val item = tree.optJSONObject(i) ?: continue
+            if (item.optString("type") != "blob") continue
+            val p = item.optString("path")
+            if (prefix.isNotBlank() && !p.startsWith(prefix)) continue
+            if (p.endsWith(".kt") || p.endsWith(".xml") || p.endsWith(".kts")) {
+                candidatePaths.add(p)
+            }
+        }
+        // Prioritize UI screens & core files first so common UI/feature searches return in <2s
+        val prioritized = candidatePaths.sortedBy { p ->
+            when {
+                p.contains("/ui/screens/") -> 0
+                p.endsWith("MainActivity.kt") -> 1
+                p.contains("/ui/") -> 2
+                p.contains("/agent/") -> 3
+                p.contains("/selfmod/") -> 4
+                else -> 5
+            }
+        }
+
+        val matches = mutableListOf<String>()
+        val qLower = q.lowercase()
+        val branchEncoded = URLEncoder.encode(cfg.branch, "UTF-8")
+        for (p in prioritized) {
+            if (matches.size >= 30) break
+            val fileRes = apiRequest("GET", "/repos/${cfg.owner}/${cfg.repo}/contents/$p?ref=$branchEncoded", cfg)
+            if (!fileRes.ok) continue
+            val b64 = fileRes.json?.optString("content", "")?.replace("\n", "") ?: continue
+            val decoded = try { String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8) } catch (_: Exception) { continue }
+            val lines = decoded.lines()
+            for ((idx, lineText) in lines.withIndex()) {
+                if (lineText.lowercase().contains(qLower)) {
+                    matches.add("$p:${idx + 1}: ${lineText.trim()}")
+                    if (matches.size >= 30) break
+                }
+            }
+        }
+
+        if (matches.isEmpty()) {
+            GitHubApiResult(ok = true, body = "No code matches found for '$q' under '$prefix'.")
+        } else {
+            GitHubApiResult(ok = true, body = "Code matches for '$q' (${matches.size}):\n${matches.joinToString("\n")}")
+        }
+    }
+
     suspend fun readFile(path: String, startLine: Int = 1, endLine: Int = 150): GitHubApiResult = withContext(Dispatchers.IO) {
         val cfg = getConfig()
         if (!cfg.isReady) return@withContext missingConfigError()

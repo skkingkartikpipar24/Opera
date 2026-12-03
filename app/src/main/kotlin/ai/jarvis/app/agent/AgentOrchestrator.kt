@@ -278,7 +278,7 @@ class AgentOrchestrator(
             if (isSelfModRequest) {
                 if (ghCloudConfig.isReady) {
                     if (isCodeSelfModRequest) {
-                        append("\n\n[SYSTEM DIRECTIVE - CLOUD SELF-BUILD READY (${ghCloudConfig.owner}/${ghCloudConfig.repo}@${ghCloudConfig.branch})]: The user is asking for a structural/UI/code change in OPERA. Do NOT fake this with apply_live_ui_customization! You MUST inspect and edit the real Kotlin source on GitHub using cloud_read_file / cloud_list_files -> cloud_edit_file -> cloud_build_status(wait=true) -> cloud_download_and_install_apk(wait=true). Hint: Main chat UI, '+' Upload Media menu, DeepThink/Search pills, and suggestion cards are in app/src/main/kotlin/ai/jarvis/app/ui/screens/ConversationScreen.kt. NEVER reply 'Done' without calling cloud_edit_file!]")
+                        append("\n\n[SYSTEM DIRECTIVE - CLOUD SELF-BUILD READY (${ghCloudConfig.owner}/${ghCloudConfig.repo}@${ghCloudConfig.branch})]: The user is asking for a structural/UI/code change in OPERA. Do NOT fake this with apply_live_ui_customization! Follow this exact 4-step workflow without needing the user to name any file:\n1. Call cloud_search_code(query='<keyword from request>') FIRST (e.g. 'DeepThink' or 'Search') to get exact file path + line numbers.\n2. Call cloud_read_file on those exact line ranges (also search/read where the target menu/area lives if moving an element).\n3. Call cloud_edit_file with exact verbatim target & replacement code.\n4. Call cloud_build_status(wait=true) and cloud_download_and_install_apk(wait=true).\nNEVER reply 'Done' without calling cloud_edit_file!]")
                     } else {
                         append("\n\n[SYSTEM DIRECTIVE - UI/CLOUD SELF-BUILD READY (${ghCloudConfig.owner}/${ghCloudConfig.repo}@${ghCloudConfig.branch})]: Apply theme/color/wallpaper via apply_live_ui_customization, or use cloud_read_file -> cloud_edit_file if code changes are needed.]")
                     }
@@ -365,16 +365,16 @@ class AgentOrchestrator(
 
                 // If Gemini gave a direct natural response with no tool calls, verify it isn't hallucinating a self-mod edit!
                 if (stepToolCalls.isEmpty()) {
-                    if (isCodeSelfModRequest && ghCloudConfig.isReady && !didRunCloudEdit && cloudErrorEncountered == null && selfModRetries < 2) {
+                    if (isCodeSelfModRequest && ghCloudConfig.isReady && !didRunCloudEdit && cloudErrorEncountered == null && selfModRetries < 3) {
                         selfModRetries++
                         val rejectedPreview = accumulatedText.toString().take(120)
                         android.util.Log.w("AgentOrchestrator", "SelfMod guard (retry=$selfModRetries): Gemini did not call cloud_edit_file ('$rejectedPreview'); forcing cloud tool call.")
                         accumulatedText.clear()
-                        ai.jarvis.app.floating.LiveCaptionManager.onProgress(20, "Reading OPERA source on GitHub...")
+                        ai.jarvis.app.floating.LiveCaptionManager.onProgress(20, "Searching OPERA source on GitHub...")
                         currentTurnPrompt = buildString {
                             append("SYSTEM REJECTION: You did NOT call cloud_edit_file or cloud_write_file! (apply_live_ui_customization cannot move/remove/add layout buttons or menus.)\n")
                             append("Original user request: \"$userInput\"\n")
-                            append("Do NOT re-read the same lines again! Read the remaining needed lines of the file, then IMMEDIATELY call cloud_edit_file, cloud_build_status(wait=true), and cloud_download_and_install_apk(wait=true).")
+                            append("STOP guessing filenames with cloud_list_files! Call cloud_search_code(query='<keyword>') RIGHT NOW to find the exact file and line numbers, then cloud_read_file, then IMMEDIATELY cloud_edit_file, cloud_build_status(wait=true), and cloud_download_and_install_apk(wait=true).")
                         }
                         continue
                     }

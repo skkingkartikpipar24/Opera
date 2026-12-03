@@ -832,6 +832,18 @@ class ToolRegistry(context: Context) {
         )
         register(
             ToolDefinition(
+                name = "cloud_search_code",
+                description = "Zero-PC Cloud Developer Tool: Searches all Kotlin/XML source files in Opera's GitHub repo for any keyword/button/label/symbol and returns exact file paths and line numbers (use this FIRST when you don't know which file has a UI element or feature).",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("query", "string", "Keyword, UI label, or symbol to search e.g. 'DeepThink', 'Draft a reply', 'Upload Media'"),
+                    ToolParameter("subdir", "string", "Optional folder prefix (default 'app/src/main/kotlin')", isRequired = false)
+                )
+            )
+        )
+        register(
+            ToolDefinition(
                 name = "cloud_read_file",
                 description = "Zero-PC Cloud Developer Tool: Reads line-numbered Kotlin/Compose/XML/Gradle file directly from GitHub repo.",
                 category = ToolCategory.SYSTEM,
