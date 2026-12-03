@@ -6,6 +6,9 @@ import android.util.Base64
 import androidx.core.content.FileProvider
 import ai.jarvis.app.floating.LiveCaptionManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -140,17 +143,30 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
         val matches = mutableListOf<String>()
         val qLower = q.lowercase()
         val branchEncoded = URLEncoder.encode(cfg.branch, "UTF-8")
-        for (p in prioritized) {
-            if (matches.size >= 30) break
-            val fileRes = apiRequest("GET", "/repos/${cfg.owner}/${cfg.repo}/contents/$p?ref=$branchEncoded", cfg)
-            if (!fileRes.ok) continue
-            val b64 = fileRes.json?.optString("content", "")?.replace("\n", "") ?: continue
-            val decoded = try { String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8) } catch (_: Exception) { continue }
-            val lines = decoded.lines()
-            for ((idx, lineText) in lines.withIndex()) {
-                if (lineText.lowercase().contains(qLower)) {
-                    matches.add("$p:${idx + 1}: ${lineText.trim()}")
-                    if (matches.size >= 30) break
+        coroutineScope {
+            for (batch in prioritized.chunked(12)) {
+                if (matches.size >= 25) break
+                val batchResults = batch.map { p ->
+                    async(Dispatchers.IO) {
+                        val fileRes = apiRequest("GET", "/repos/${cfg.owner}/${cfg.repo}/contents/$p?ref=$branchEncoded", cfg)
+                        if (!fileRes.ok) return@async emptyList<String>()
+                        val b64 = fileRes.json?.optString("content", "")?.replace("\n", "") ?: return@async emptyList<String>()
+                        val decoded = try { String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8) } catch (_: Exception) { return@async emptyList<String>() }
+                        val hits = mutableListOf<String>()
+                        decoded.lines().forEachIndexed { idx, lineText ->
+                            if (lineText.lowercase().contains(qLower)) {
+                                hits.add("$p:${idx + 1}: ${lineText.trim()}")
+                            }
+                        }
+                        hits
+                    }
+                }.awaitAll()
+                for (hits in batchResults) {
+                    for (h in hits) {
+                        matches.add(h)
+                        if (matches.size >= 25) break
+                    }
+                    if (matches.size >= 25) break
                 }
             }
         }
