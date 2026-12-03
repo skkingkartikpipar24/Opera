@@ -1353,14 +1353,15 @@ fun ExactComposerBar(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(textCol)
+                        .background(composerBg)
+                        .border(1.dp, lineCol, CircleShape)
                         .clickable { onSend() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.ArrowUpward,
                         contentDescription = "Send",
-                        tint = if (isDarkTheme) ChatGptDarkBg else ChatGptLightBg,
+                        tint = textCol,
                         modifier = Modifier.size(20.dp)
                     )
                 }
