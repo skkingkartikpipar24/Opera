@@ -370,11 +370,25 @@ class AgentOrchestrator(
                         val rejectedPreview = accumulatedText.toString().take(120)
                         android.util.Log.w("AgentOrchestrator", "SelfMod guard (retry=$selfModRetries): Gemini did not call cloud_edit_file ('$rejectedPreview'); forcing cloud tool call.")
                         accumulatedText.clear()
-                        ai.jarvis.app.floating.LiveCaptionManager.onProgress(20, "Searching OPERA source on GitHub...")
+                        val didSearch = executedStepsLog.any { it.startsWith("Tool 'cloud_search_code'") }
+                        val didRead = executedStepsLog.any { it.startsWith("Tool 'cloud_read_file'") }
+                        ai.jarvis.app.floating.LiveCaptionManager.onProgress(20, if (didRead) "Applying code edit on GitHub..." else "Searching OPERA source on GitHub...")
                         currentTurnPrompt = buildString {
-                            append("SYSTEM REJECTION: You did NOT call cloud_edit_file or cloud_write_file! (apply_live_ui_customization cannot move/remove/add layout buttons or menus.)\n")
-                            append("Original user request: \"$userInput\"\n")
-                            append("STOP guessing filenames with cloud_list_files! Call cloud_search_code(query='<keyword>') RIGHT NOW to find the exact file and line numbers, then cloud_read_file, then IMMEDIATELY cloud_edit_file, cloud_build_status(wait=true), and cloud_download_and_install_apk(wait=true).")
+                            appendLine("Original user request: $userInput")
+                            if (executedStepsLog.isNotEmpty()) {
+                                appendLine()
+                                appendLine("Executed tool results so far (KEEP AND USE THESE):")
+                                executedStepsLog.forEachIndexed { i, entry ->
+                                    appendLine("${i + 1}. $entry")
+                                }
+                            }
+                            appendLine()
+                            appendLine("SYSTEM REJECTION: You replied in plain text without calling cloud_edit_file! (apply_live_ui_customization cannot move/remove/add layout buttons or menus.)")
+                            when {
+                                !didSearch -> appendLine("NEXT REQUIRED TOOL: Call cloud_search_code(query='<keyword>') RIGHT NOW to find the exact file and line numbers.")
+                                !didRead -> appendLine("NEXT REQUIRED TOOL: Call cloud_read_file(path=..., start_line=..., end_line=...) on the matching file & lines above.")
+                                else -> appendLine("NEXT REQUIRED TOOL: You ALREADY read the file lines above! Do NOT call cloud_search_code again! Call cloud_edit_file(path=..., target=..., replacement=...) RIGHT NOW using the exact verbatim code lines above (strip the '123: ' line-number prefix from target!), then call cloud_build_status(wait=true) and cloud_download_and_install_apk(wait=true).")
+                            }
                         }
                         continue
                     }
