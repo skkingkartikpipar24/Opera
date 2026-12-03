@@ -634,6 +634,7 @@ fun ExactReferenceTopBar(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
+                .background(Color.Black)
                 .clickable { onOpenDrawer() },
             contentAlignment = Alignment.Center
         ) {
