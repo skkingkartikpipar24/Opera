@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">OPERA</string>
+    <string name="accessibility_service_description">OPERA Assistant enables assistive conversational actions authorized by you.</string>
+</resources>

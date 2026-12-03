@@ -1,0 +1,689 @@
+package ai.jarvis.app.agent
+
+import android.content.Context
+import ai.jarvis.app.agent.executor.ActionExecutionResult
+import ai.jarvis.app.agent.executor.ActionExecutor
+import ai.jarvis.app.agent.policy.CapabilityRegistry
+import ai.jarvis.app.agent.policy.PermissionAuditLogger
+import ai.jarvis.app.agent.policy.PermissionPolicyEngine
+import ai.jarvis.app.agent.policy.PolicyDecisionType
+import ai.jarvis.app.agent.tool.ToolRegistry
+import ai.jarvis.app.ai.ChatTemplateManager
+import ai.jarvis.app.context.ConversationContextEngine
+import ai.jarvis.app.context.OfferType
+import ai.jarvis.app.context.PendingOfferManager
+import ai.jarvis.app.context.TurnRecord
+import ai.jarvis.app.context.TurnType
+import ai.jarvis.app.data.local.entity.MessageEntity
+import ai.jarvis.app.data.profile.UserProfileManager
+import ai.jarvis.app.device.ActionPreChecker
+import ai.jarvis.app.device.DeviceIntelligenceEngine
+import ai.jarvis.app.device.PreCheckDecision
+import ai.jarvis.app.gemini.GeminiApiClient
+import ai.jarvis.app.gemini.GeminiMediaItem
+import ai.jarvis.app.service.accessibility.JarvisAccessibilityService
+import ai.jarvis.app.gemini.GeminiStreamEvent
+import ai.jarvis.app.notification.NotificationIntelligenceEngine
+import ai.jarvis.app.multitask.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+sealed class AgentTurnState {
+    object Idle : AgentTurnState()
+    data class Processing(val statusText: String) : AgentTurnState()
+    data class OpenSystemSettings(val responseText: String) : AgentTurnState()
+    data class RequiresConfirmation(
+        val toolName: String,
+        val arguments: Map<String, Any?>,
+        val title: String,
+        val message: String,
+        val auditLogId: String
+    ) : AgentTurnState()
+    data class RequiresPermission(
+        val toolName: String,
+        val arguments: Map<String, Any?>,
+        val missingPermissions: List<String>,
+        val missingSpecialAccess: List<String>,
+        val rationale: String,
+        val auditLogId: String
+    ) : AgentTurnState()
+    data class Completed(
+        val responseText: String,
+        val toolExecution: ActionExecutionResult? = null
+    ) : AgentTurnState()
+    data class Failed(val error: String) : AgentTurnState()
+}
+
+class AgentOrchestrator(
+    private val context: Context,
+    val geminiClient: GeminiApiClient,
+    val toolRegistry: ToolRegistry,
+    val capabilityRegistry: CapabilityRegistry,
+    val auditLogger: PermissionAuditLogger,
+    val policyEngine: PermissionPolicyEngine,
+    val actionExecutor: ActionExecutor,
+    val profileManager: UserProfileManager = UserProfileManager(context)
+) {
+
+    private val _agentState = MutableStateFlow<AgentTurnState>(AgentTurnState.Idle)
+    val agentState: StateFlow<AgentTurnState> = _agentState.asStateFlow()
+
+    val deviceEngine: DeviceIntelligenceEngine = DeviceIntelligenceEngine.getInstance(context)
+    val actionPreChecker: ActionPreChecker = ActionPreChecker(context, deviceEngine)
+    val notifEngine: NotificationIntelligenceEngine = NotificationIntelligenceEngine.getInstance(context)
+    val pendingOfferManager: PendingOfferManager = PendingOfferManager.instance
+    val contextEngine: ConversationContextEngine = ConversationContextEngine.getInstance(context)
+    val naturalResponseEngine: NaturalResponseEngine = NaturalResponseEngine(context, geminiClient, profileManager)
+
+    // Step 13 Multi-Task, Continuous Conversation & Natural Voice Approval Engines
+    val concurrentTaskEngine: ConcurrentTaskEngine = ConcurrentTaskEngine(context)
+    val voiceApprovalEngine: VoiceApprovalEngine = VoiceApprovalEngine(context)
+    val continuousConversationEngine: ContinuousConversationEngine = ContinuousConversationEngine(context, concurrentTaskEngine, voiceApprovalEngine)
+    val multiTaskCoordinator: MultiTaskCoordinator = MultiTaskCoordinator(context, notifEngine, deviceEngine)
+    private val orchestratorScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    suspend fun processUserTurn(
+        userInput: String,
+        history: List<MessageEntity>,
+        mediaItems: List<GeminiMediaItem>? = null,
+        onPartialResponse: (String) -> Unit = {}
+    ): AgentTurnState {
+        _agentState.value = AgentTurnState.Processing("Opera thinking...")
+
+        val cleanLower = userInput.lowercase().trim().replace(Regex("""[.,!?]"""), "")
+
+        // Optional internal settings trigger
+        if (cleanLower == "tumhara system kholo" ||
+            cleanLower == "tumhara system khol" ||
+            cleanLower.contains("system kholo") ||
+            cleanLower.contains("open system") ||
+            cleanLower == "open settings" ||
+            cleanLower == "settings kholo"
+        ) {
+            val state = AgentTurnState.OpenSystemSettings("Bilkul! Main aapka settings panel open kar rahi hoon 🌸✨")
+            _agentState.value = state
+            return state
+        }
+
+        // In-chat dynamic personality / prompt override triggers
+        val isPersonalityReset = cleanLower == "reset personality" || cleanLower == "default personality" ||
+                cleanLower == "normal ho jao" || cleanLower == "wapas opera ban jao" || cleanLower == "reset prompt" ||
+                cleanLower == "original personality"
+
+        if (isPersonalityReset) {
+            profileManager.updateCustomPersonalityPrompt("")
+            val resetMsg = "Arre Boss! Main wapas apni cheerful aur sweet Opera personality mein aa gayi hoon 🌸 Bataiye ab kya karein?"
+            onPartialResponse(resetMsg)
+            val state = AgentTurnState.Completed(resetMsg)
+            _agentState.value = state
+            return state
+        }
+
+        val personalityChangeMatch = Regex(
+            """(?i)^(?:opera\s*,?\s*)?(?:change\s*(?:your\s*)?personality\s*(?:to|into|as)?\s*:?|personality\s*change\s*karo\s*:?|ab\s*se\s*tum\s*(.+?)\s*ki\s*tarah\s*(?:baat\s*karo|act\s*karo|behave\s*karo)?|act\s*like\s*(.+)|pretend\s*to\s*be\s*(.+)|set\s*(?:custom\s*)?prompt\s*:?)\s*(.*)$"""
+        ).find(userInput.trim())
+
+        if (personalityChangeMatch != null) {
+            val rawExtracted = personalityChangeMatch.groupValues[4].trim().ifBlank {
+                personalityChangeMatch.groupValues[1].ifBlank {
+                    personalityChangeMatch.groupValues[2].ifBlank {
+                        personalityChangeMatch.groupValues[3]
+                    }
+                }.trim()
+            }
+
+            if (rawExtracted.isNotBlank()) {
+                val fullCustomPrompt = if (!rawExtracted.contains("You are", ignoreCase = true) &&
+                    !rawExtracted.contains("Tum", ignoreCase = true) &&
+                    !rawExtracted.contains("Aap", ignoreCase = true)
+                ) {
+                    "You are $rawExtracted. You must speak, act, reason, and behave completely in this persona at all times. Everything about your tone, vocabulary, attitude, and answers must reflect this role."
+                } else {
+                    rawExtracted
+                }
+
+                profileManager.updateCustomPersonalityPrompt(fullCustomPrompt)
+                val newProfile = profileManager.getProfile()
+                val newSystemPrompt = ChatTemplateManager.buildGeminiSystemPrompt(newProfile)
+
+                val confirmGreeting = try {
+                    geminiClient.generateText(
+                        "The user just commanded you to adopt this new personality. Enthusiastically confirm and greet them completely in-character in 1-2 punchy sentences!",
+                        newSystemPrompt
+                    )
+                } catch (_: Exception) {
+                    "Understood. Personality updated to: $rawExtracted"
+                }
+
+                val finalGreeting = confirmGreeting.trim().ifBlank {
+                    "Done! My personality has been updated to: $rawExtracted"
+                }
+                onPartialResponse(finalGreeting)
+                val state = AgentTurnState.Completed(finalGreeting)
+                _agentState.value = state
+                return state
+            }
+        }
+
+        val profile = profileManager.getProfile()
+
+        // Deterministic fast-path action dispatcher (executes real phone tasks & AI dynamic skills immediately!)
+        val directAction = ai.jarvis.app.agent.action.DirectActionDispatcher.dispatch(userInput, profile, actionExecutor)
+        if (directAction != null) {
+            ai.jarvis.app.floating.LiveCaptionManager.clearProgress()
+            onPartialResponse(directAction.spokenConfirmation)
+            contextEngine.recordTurn(
+                TurnRecord(
+                    userInput = userInput,
+                    turnType = TurnType.NEW_REQUEST,
+                    executedTool = directAction.toolName,
+                    actionResultSummary = directAction.executionResult.summary,
+                    assistantReply = directAction.spokenConfirmation
+                )
+            )
+            val state = AgentTurnState.Completed(directAction.spokenConfirmation, directAction.executionResult)
+            _agentState.value = state
+            return state
+        }
+
+        val systemFileManager = ai.jarvis.app.selfmod.OperaSystemFileManager.getInstance(context)
+        val capabilitiesContext = systemFileManager.buildCapabilitiesSummaryForPrompt(toolRegistry)
+        val systemPrompt = ChatTemplateManager.buildGeminiSystemPrompt(profile, capabilitiesContext)
+
+        // Proactive Real-Time Screen Awareness + Multimodal Visual Screen Analysis
+        var effectiveMediaItems = mediaItems
+        val isVisualQuery = cleanLower.contains("photo") || cleanLower.contains("video") ||
+                cleanLower.contains("analyse") || cleanLower.contains("analyze") ||
+                cleanLower.contains("image") || cleanLower.contains("tasveer") ||
+                cleanLower.contains("kya dikh raha") || cleanLower.contains("kya chal raha") ||
+                cleanLower.contains("screen dekho") || cleanLower.contains("dikh raha hai") ||
+                cleanLower.contains("yeh kya hai") || cleanLower.contains("ye kya hai")
+
+        if (effectiveMediaItems.isNullOrEmpty() && isVisualQuery && JarvisAccessibilityService.instance != null) {
+            try {
+                ai.jarvis.app.floating.LiveCaptionManager.onProgress(15, "Capturing screen...")
+                val base64Jpeg = JarvisAccessibilityService.captureScreenAsBase64JpegSuspend()
+                if (!base64Jpeg.isNullOrBlank()) {
+                    effectiveMediaItems = listOf(
+                        ai.jarvis.app.gemini.GeminiMediaItem(
+                            mimeType = "image/jpeg",
+                            base64Data = base64Jpeg,
+                            displayName = "Live Screen Capture"
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("AgentOrchestrator", "Screen visual capture error: ${e.message}")
+            }
+        }
+
+        fun buildScreenContextSnippet(): String {
+            if (!profile.screenAwarenessEnabled) return ""
+            val a11y = JarvisAccessibilityService.instance
+            if (a11y == null || !JarvisAccessibilityService.isRunning.value) {
+                return "[SYSTEM TRUTH: Accessibility Automation is currently OFF.]"
+            }
+            return try {
+                val sc = JarvisAccessibilityService.getCurrentScreenContext()
+                if (sc.isExcluded) {
+                    "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE and WORKING right now (ignore any older chat messages saying it was off). Current Screen: Protected privacy app]"
+                } else {
+                    "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE and WORKING right now (ignore any older chat messages saying it was off). You CAN click (with click_screen_element or click_coordinates using @(x,y) coords), type with enter_screen_text, and send with submit_screen_input. Live Screen -> App: ${sc.friendlyAppName} | ${sc.summaryText.take(1600)}]"
+                }
+            } catch (_: Exception) {
+                "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE and WORKING right now.]"
+            }
+        }
+
+        val initialScreenSnippet = buildScreenContextSnippet()
+        var currentTurnPrompt = buildString {
+            append(userInput)
+            val latestMedia = java.io.File(context.filesDir, "opera_system/attached_media/latest_image.jpg")
+            if (latestMedia.exists() && latestMedia.length() > 0L) {
+                append("\n\n[Available User Image: A user-attached image is saved locally; if asked to set an image/photo as chat background/wallpaper, call apply_live_ui_customization(chat_background_image='latest').]")
+            }
+            if (effectiveMediaItems != null && effectiveMediaItems.any { it.displayName == "Live Screen Capture" }) {
+                append("\n\n[Live Screen Frame Captured: Inspect this visual screen image in full detail along with the UI context.]")
+            }
+            if (initialScreenSnippet.isNotBlank()) {
+                append("\n\n$initialScreenSnippet")
+            }
+        }
+
+        val accumulatedText = StringBuilder()
+        var streamError: String? = null
+        var lastToolExecution: ActionExecutionResult? = null
+        val executedStepsLog = mutableListOf<String>()
+        val openedAppsThisTurn = mutableSetOf<String>()
+        var didRunTools = false
+
+        var stepMediaItems: List<ai.jarvis.app.gemini.GeminiMediaItem>? = effectiveMediaItems
+
+        try {
+            val maxToolSteps = 10
+            for (stepIdx in 0 until maxToolSteps) {
+                val basePct = (12 + stepIdx * 9).coerceAtMost(88)
+                if (didRunTools) {
+                    ai.jarvis.app.floating.LiveCaptionManager.onProgress(
+                        basePct,
+                        "Step ${stepIdx + 1} thinking..."
+                    )
+                }
+
+                accumulatedText.clear()
+                val stepToolCalls = mutableListOf<GeminiStreamEvent.ToolCall>()
+                var stepStreamError: String? = null
+
+                geminiClient.streamResponse(
+                    userMessage = currentTurnPrompt,
+                    history = history,
+                    systemPrompt = systemPrompt,
+                    includeTools = true,
+                    mediaItems = stepMediaItems
+                ).collect { event ->
+                    when (event) {
+                        is GeminiStreamEvent.TextChunk -> {
+                            accumulatedText.append(event.text)
+                            onPartialResponse(accumulatedText.toString())
+                        }
+                        is GeminiStreamEvent.ToolCall -> {
+                            stepToolCalls.add(event)
+                        }
+                        is GeminiStreamEvent.Completed -> {}
+                        is GeminiStreamEvent.Error -> {
+                            stepStreamError = event.message
+                        }
+                    }
+                }
+
+                if (stepStreamError != null && stepToolCalls.isEmpty() && accumulatedText.isBlank()) {
+                    streamError = stepStreamError
+                    break
+                }
+
+                // If Gemini gave a direct natural response with no tool calls, we are done!
+                if (stepToolCalls.isEmpty()) {
+                    if (!didRunTools) {
+                        ai.jarvis.app.floating.LiveCaptionManager.clearProgress()
+                    }
+                    break
+                }
+
+                didRunTools = true
+                // Execute all tool calls requested in this reasoning step
+                for ((callIdx, call) in stepToolCalls.withIndex()) {
+                    val toolPct = (basePct + ((callIdx + 1) * 12)).coerceAtMost(95)
+                    ai.jarvis.app.floating.LiveCaptionManager.onProgress(
+                        toolPct,
+                        "Running ${call.name.replace('_', ' ')}..."
+                    )
+
+                    val requestedAppKey = (call.arguments["app_name"] as? String
+                        ?: call.arguments["package_name"] as? String)?.trim()?.lowercase()
+                    val result = if (call.name == "open_application" && requestedAppKey != null && openedAppsThisTurn.contains(requestedAppKey)) {
+                        ActionExecutionResult.success(
+                            call.name,
+                            "$requestedAppKey is already open on screen. Interact with its UI directly."
+                        )
+                    } else {
+                        try {
+                            android.util.Log.i("AgentOrchestrator", "Executing tool step=$stepIdx: ${call.name} args=${call.arguments}")
+                            actionExecutor.execute(call.name, call.arguments)
+                        } catch (e: Exception) {
+                            ActionExecutionResult.failure(call.name, "Issue while running ${call.name}: ${e.message}")
+                        }
+                    }
+                    if (call.name == "open_application" && result.success && requestedAppKey != null) {
+                        openedAppsThisTurn.add(requestedAppKey)
+                    }
+                    lastToolExecution = result
+
+                    val outcomeStr = if (result.success) {
+                        "SUCCESS: ${result.summary}"
+                    } else {
+                        "FAILED: ${result.error ?: result.summary}"
+                    }
+                    android.util.Log.i("AgentOrchestrator", "Tool '${call.name}' outcome: $outcomeStr")
+                    executedStepsLog.add("Tool '${call.name}'(${call.arguments}) -> $outcomeStr")
+
+                    // Media playback: exit immediately with silent voice so audio doesn't clash with YouTube
+                    if (call.name == "play_youtube_media" && result.success) {
+                        ai.jarvis.app.floating.LiveCaptionManager.clearProgress()
+                        val mediaMsg = result.summary.ifBlank { "YouTube par play kar rahi hoon 🎵" }
+                        contextEngine.recordTurn(
+                            TurnRecord(
+                                userInput = userInput,
+                                turnType = TurnType.NEW_REQUEST,
+                                executedTool = call.name,
+                                actionResultSummary = mediaMsg,
+                                assistantReply = mediaMsg
+                            )
+                        )
+                        val completed = AgentTurnState.Completed(mediaMsg, result)
+                        _agentState.value = completed
+                        return completed
+                    }
+                }
+
+                // Wait for target app activity / Compose UI transition before inspecting next screen state
+                val launchedApp = stepToolCalls.any { it.name == "open_application" || it.name == "open_whatsapp_chat" }
+                val hadUiMutation = stepToolCalls.any {
+                    it.name in listOf(
+                        "open_application", "click_screen_element", "click_coordinates",
+                        "enter_screen_text", "submit_screen_input", "scroll_screen",
+                        "perform_global_action", "open_whatsapp_chat"
+                    )
+                }
+                if (launchedApp) {
+                    kotlinx.coroutines.delay(1600L)
+                } else if (hadUiMutation) {
+                    kotlinx.coroutines.delay(750L)
+                }
+
+                // Refresh live screen context and capture visual frame if inspect_screen or click failed
+                val needsVisualStepCapture = stepToolCalls.any { it.name == "inspect_screen" || it.name == "read_screen" } ||
+                    (lastToolExecution != null && !lastToolExecution!!.success)
+                stepMediaItems = if (needsVisualStepCapture && JarvisAccessibilityService.instance != null) {
+                    try {
+                        val b64 = JarvisAccessibilityService.captureScreenAsBase64JpegSuspend()
+                        if (!b64.isNullOrBlank()) {
+                            listOf(ai.jarvis.app.gemini.GeminiMediaItem("image/jpeg", b64, "Live Screen Step Capture"))
+                        } else null
+                    } catch (_: Exception) { null }
+                } else null
+
+                val updatedScreenSnippet = buildScreenContextSnippet()
+                currentTurnPrompt = buildString {
+                    appendLine("Original user request: $userInput")
+                    appendLine()
+                    appendLine("Executed tool results so far:")
+                    executedStepsLog.forEachIndexed { i, entry ->
+                        appendLine("${i + 1}. $entry")
+                    }
+                    if (updatedScreenSnippet.isNotBlank()) {
+                        appendLine()
+                        appendLine("Updated Screen State right now: $updatedScreenSnippet")
+                    }
+                    appendLine()
+                    appendLine("If more steps/tools are still needed to finish the user's request, call the next tool now. Otherwise, reply directly to ${profile.userName} in your exact persona summarizing what you genuinely completed (or honestly explaining any missing permission/issue like Accessibility if a step failed). NEVER output raw package names or debug logs.")
+                }
+            }
+        } catch (e: Exception) {
+            ai.jarvis.app.floating.LiveCaptionManager.clearProgress()
+            val errState = AgentTurnState.Failed("Communication error: ${e.message}")
+            _agentState.value = errState
+            return errState
+        }
+
+            val errMsg = streamError
+            if (errMsg != null && accumulatedText.isBlank()) {
+            ai.jarvis.app.floating.LiveCaptionManager.clearProgress()
+            val cooldownSeconds = geminiClient.keyManager.getSecondsUntilNextKeyAvailable()
+            val completedText = if (cooldownSeconds > 0) {
+                "Sabhi Gemini API keys ki limit reach ho chuki hai. Agli key **$cooldownSeconds seconds** mein reset hogi ⏳"
+            } else {
+                errMsg
+            }
+            contextEngine.recordTurn(
+                TurnRecord(
+                    userInput = userInput,
+                    turnType = TurnType.NEW_REQUEST,
+                    assistantReply = completedText
+                )
+            )
+            val completed = AgentTurnState.Completed(completedText, lastToolExecution)
+            _agentState.value = completed
+            return completed
+        }
+
+        // If the final loop step ran tools without emitting a conversational reply, do one final text-only synthesis step
+        if (didRunTools && accumulatedText.isBlank()) {
+            try {
+                geminiClient.streamResponse(
+                    userMessage = "$currentTurnPrompt\n(Tool step budget reached. Now summarize honestly in your persona without calling any tools.)",
+                    history = history,
+                    systemPrompt = systemPrompt,
+                    includeTools = false,
+                    mediaItems = null
+                ).collect { event ->
+                    if (event is GeminiStreamEvent.TextChunk) {
+                        accumulatedText.append(event.text)
+                        onPartialResponse(accumulatedText.toString())
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        // Auto-start safety guard: if user requested continuous/timed watching or Gemini claimed watcher is active without calling start_background_watcher, start it!
+        val watcherAlreadyStarted = executedStepsLog.any { it.contains("start_background_watcher") }
+        val userWantsWatcher = Regex("""(?i)\b(watcher|monitor|continue\s+rakh|handle\s+kar|baat\s+kar(?:te|o)?\s+r(?:ah|eh)|jab\s+ban\s+jaye|jab\s+reply|min(?:ute)?\s+tak)\b""")
+            .containsMatchIn(userInput) && !userInput.contains("[AUTO-WATCHER", ignoreCase = true)
+        val replyClaimedWatcher = Regex("""(?i)\b(screen[- ]watcher|online\s+kar|nazar\s+rakh|continue\s+rakhungi|sambhal(?:ti|ungi)|agla\s+.*minute\s+tak)\b""")
+            .containsMatchIn(accumulatedText.toString())
+        if (!watcherAlreadyStarted && (userWantsWatcher || replyClaimedWatcher) && !ai.jarvis.app.agent.monitor.ScreenWatcherEngine.getInstance(context).isWatching.value) {
+            val minMatch = Regex("""(?i)(\d+)\s*(?:min|minute)""").find(userInput)
+            val secMatch = Regex("""(?i)(\d+)\s*(?:sec|second)""").find(userInput)
+            val parsedDurationSec = minMatch?.groupValues?.get(1)?.toIntOrNull()?.times(60)
+                ?: secMatch?.groupValues?.get(1)?.toIntOrNull()
+                ?: 120
+            val isCont = Regex("""(?i)\b(continue|baat|chat|handle|minute|min\s+tak)\b""").containsMatchIn(userInput)
+            actionExecutor.execute(
+                "start_background_watcher",
+                mapOf(
+                    "watch_condition" to if (isCont) "Target app chat input is ready or a new reply is visible on screen" else "Requested operation finishes on screen",
+                    "follow_up_instruction" to userInput,
+                    "mode" to if (isCont) "continuous" else "once",
+                    "duration_seconds" to if (isCont) parsedDurationSec else 0
+                )
+            )
+        }
+
+        if (didRunTools) {
+            ai.jarvis.app.floating.LiveCaptionManager.onProgress(100, "Complete")
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                kotlinx.coroutines.delay(2200L)
+                if (ai.jarvis.app.floating.LiveCaptionManager.captionState.value.progressPercent == 100) {
+                    ai.jarvis.app.floating.LiveCaptionManager.clearProgress()
+                }
+            }
+        } else {
+            ai.jarvis.app.floating.LiveCaptionManager.clearProgress()
+        }
+
+        // Conversational response completed
+        val finalText = accumulatedText.toString().trim()
+        val lastExec = lastToolExecution
+        val fallbackSummary = if (executedStepsLog.isNotEmpty() && lastExec != null) {
+            lastExec.summary
+        } else {
+            "Haanji ${profile.userName}, main yahin hoon! 🌸 Batayiye main aapki kya madad karoon?"
+        }
+        val completedText = finalText.ifBlank { fallbackSummary }
+        contextEngine.recordTurn(
+            TurnRecord(
+                userInput = userInput,
+                turnType = TurnType.NEW_REQUEST,
+                executedTool = lastToolExecution?.toolName,
+                actionResultSummary = lastToolExecution?.summary,
+                assistantReply = completedText
+            )
+        )
+        val completed = AgentTurnState.Completed(completedText, lastToolExecution)
+        _agentState.value = completed
+        return completed
+    }
+
+    private suspend fun handleToolExecution(
+        toolName: String,
+        arguments: Map<String, Any?>,
+        originalInput: String
+    ): AgentTurnState {
+        // Step 12: Action Pre-Check against live device reality
+        val preCheck = actionPreChecker.preCheckAction(toolName, arguments)
+        if (preCheck.decision == PreCheckDecision.NO_ACTION_ALREADY_IN_STATE) {
+            val reply = naturalResponseEngine.generateRedundantActionResponse(originalInput, preCheck)
+            contextEngine.recordTurn(
+                TurnRecord(
+                    userInput = originalInput,
+                    turnType = TurnType.NEW_REQUEST,
+                    executedTool = toolName,
+                    toolArguments = arguments,
+                    actionResultSummary = preCheck.explanation,
+                    assistantReply = reply,
+                    isRedundant = true
+                )
+            )
+            val completed = AgentTurnState.Completed(reply)
+            _agentState.value = completed
+            return completed
+        }
+
+        _agentState.value = AgentTurnState.Processing("Evaluating policy for '$toolName'...")
+        val evaluation = policyEngine.evaluatePolicy(toolName, arguments)
+        val auditEntry = auditLogger.recordEvaluation(toolName, arguments, evaluation)
+
+        when (evaluation.decision) {
+            PolicyDecisionType.ALLOW_IMMEDIATE -> {
+                _agentState.value = AgentTurnState.Processing("Executing $toolName...")
+                val result = actionExecutor.execute(toolName, arguments)
+                auditLogger.updateExecutionResult(auditEntry.id, result.success, result.summary)
+
+                // Verify Hardware State After Execution
+                val verifiedState = when (toolName) {
+                    "toggle_flashlight", "turn_on_flashlight" -> {
+                        val state = deviceEngine.refreshTorchState()
+                        contextEngine.updateDeviceState("flashlight", state.value)
+                        "Flashlight is now ${if (state.value == true) "ON" else "OFF"}"
+                    }
+                    "toggle_bluetooth", "enable_bluetooth" -> {
+                        val state = deviceEngine.refreshBluetoothState()
+                        contextEngine.updateDeviceState("bluetooth", state.value)
+                        "Bluetooth is now ${if (state.value == true) "ON" else "OFF"}"
+                    }
+                    "toggle_wifi", "enable_wifi" -> {
+                        val state = deviceEngine.refreshWifiState()
+                        contextEngine.updateDeviceState("wifi", state.value)
+                        "Wi-Fi is now ${if (state.value == true) "ON" else "OFF"}"
+                    }
+                    else -> result.summary
+                }
+
+                val responseText = naturalResponseEngine.generateVerifiedActionResponse(
+                    userInput = originalInput,
+                    toolName = toolName,
+                    arguments = arguments,
+                    result = result,
+                    verifiedState = verifiedState
+                )
+
+                contextEngine.recordTurn(
+                    TurnRecord(
+                        userInput = originalInput,
+                        turnType = TurnType.NEW_REQUEST,
+                        executedTool = toolName,
+                        toolArguments = arguments,
+                        actionResultSummary = result.summary,
+                        assistantReply = responseText,
+                        isRedundant = false
+                    )
+                )
+
+                val completed = AgentTurnState.Completed(responseText, result)
+                _agentState.value = completed
+                return completed
+            }
+
+            PolicyDecisionType.REQUIRE_PERMISSION -> {
+                val permList = evaluation.missingPermissions + evaluation.missingSpecialAccess
+                val rationale = "Executing '${toolName}' requires authorization: ${permList.joinToString(", ")}."
+                val reqPermState = AgentTurnState.RequiresPermission(
+                    toolName = toolName,
+                    arguments = arguments,
+                    missingPermissions = evaluation.missingPermissions,
+                    missingSpecialAccess = evaluation.missingSpecialAccess,
+                    rationale = rationale,
+                    auditLogId = auditEntry.id
+                )
+                _agentState.value = reqPermState
+                return reqPermState
+            }
+
+            PolicyDecisionType.REQUIRE_CONFIRMATION -> {
+                val desc = evaluation.confirmationMessage ?: "Please confirm execution of $toolName."
+                val reqConfState = AgentTurnState.RequiresConfirmation(
+                    toolName = toolName,
+                    arguments = arguments,
+                    title = evaluation.confirmationTitle ?: "Confirmation Required",
+                    message = desc,
+                    auditLogId = auditEntry.id
+                )
+                // Register in VoiceApprovalEngine for natural voice approval ("kar de", "haan", etc.)
+                voiceApprovalEngine.registerPendingApproval(
+                    PendingActionApproval(
+                        actionType = toolName,
+                        description = desc,
+                        targetEntity = toolName,
+                        parameters = arguments,
+                        onExecute = {
+                            val res = actionExecutor.execute(toolName, arguments)
+                            TaskExecutionOutcome(res.success, res.summary, null, null)
+                        }
+                    )
+                )
+                _agentState.value = reqConfState
+                return reqConfState
+            }
+
+            PolicyDecisionType.REJECT -> {
+                val reason = evaluation.rejectionReason ?: "Action was rejected by security policy."
+                val rejectedText = "Action Rejected: $reason"
+                auditLogger.updateExecutionResult(auditEntry.id, false, rejectedText)
+                val completed = AgentTurnState.Completed(rejectedText)
+                _agentState.value = completed
+                return completed
+            }
+        }
+    }
+
+    suspend fun executeConfirmedAction(
+        toolName: String,
+        arguments: Map<String, Any?>,
+        auditLogId: String
+    ): ActionExecutionResult {
+        _agentState.value = AgentTurnState.Processing("Executing confirmed action '$toolName'...")
+        val result = actionExecutor.execute(toolName, arguments)
+        auditLogger.updateExecutionResult(auditLogId, result.success, result.summary)
+
+        val responseText = if (result.success) {
+            "Action Confirmed & Executed: ${result.summary}"
+        } else {
+            "Execution Failed: ${result.error ?: result.summary}"
+        }
+        _agentState.value = AgentTurnState.Completed(responseText, result)
+        return result
+    }
+
+    fun cancelPendingAction(toolName: String, auditLogId: String) {
+        auditLogger.updateExecutionResult(auditLogId, false, "Cancelled by user.")
+        _agentState.value = AgentTurnState.Completed("Action '$toolName' was cancelled.")
+    }
+
+    fun resetState() {
+        _agentState.value = AgentTurnState.Idle
+    }
+
+    private fun isNotificationQuery(input: String): Boolean {
+        val clean = input.lowercase().trim()
+        val hasNotifKeyword = clean.contains("notification") || clean.contains("notif")
+        val hasQueryIntent = clean.contains("kitne") || clean.contains("kya") || clean.contains("aaye") ||
+                clean.contains("aaya") || clean.contains("check") || clean.contains("batao") ||
+                clean.contains("padho") || clean.contains("kholo") || clean.contains("dekh") ||
+                clean.contains("read") || clean.contains("list") || clean.contains("show")
+        return hasNotifKeyword && (hasQueryIntent || clean.length < 25)
+    }
+}
