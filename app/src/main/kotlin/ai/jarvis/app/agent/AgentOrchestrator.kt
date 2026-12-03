@@ -311,7 +311,7 @@ class AgentOrchestrator(
         var stepMediaItems: List<ai.jarvis.app.gemini.GeminiMediaItem>? = effectiveMediaItems
 
         try {
-            val maxToolSteps = 14
+            val maxToolSteps = 16
             for (stepIdx in 0 until maxToolSteps) {
                 val basePct = (12 + stepIdx * 9).coerceAtMost(88)
                 if (isCodeSelfModRequest && ghCloudConfig.isReady && !didRunCloudEdit) {
@@ -341,8 +341,7 @@ class AgentOrchestrator(
                     history = history,
                     systemPrompt = systemPrompt,
                     includeTools = true,
-                    mediaItems = stepMediaItems,
-                    overrideModel = if (isCodeSelfModRequest && ghCloudConfig.isReady) "gemini-2.5-flash" else null
+                    mediaItems = stepMediaItems
                 ).collect { event ->
                     when (event) {
                         is GeminiStreamEvent.TextChunk -> {
@@ -375,7 +374,7 @@ class AgentOrchestrator(
                         currentTurnPrompt = buildString {
                             append("SYSTEM REJECTION: You did NOT call cloud_edit_file or cloud_write_file! (apply_live_ui_customization cannot move/remove/add layout buttons or menus.)\n")
                             append("Original user request: \"$userInput\"\n")
-                            append("Call cloud_read_file(path='app/src/main/kotlin/ai/jarvis/app/ui/screens/ConversationScreen.kt', start_line=500, end_line=680) RIGHT NOW, then call cloud_edit_file, cloud_build_status(wait=true), and cloud_download_and_install_apk(wait=true).")
+                            append("Do NOT re-read the same lines again! Read the remaining needed lines of the file, then IMMEDIATELY call cloud_edit_file, cloud_build_status(wait=true), and cloud_download_and_install_apk(wait=true).")
                         }
                         continue
                     }
