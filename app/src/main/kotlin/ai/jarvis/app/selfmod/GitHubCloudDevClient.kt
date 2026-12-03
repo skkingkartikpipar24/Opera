@@ -41,6 +41,7 @@ data class GitHubApiResult(
 class GitHubCloudDevClient private constructor(private val context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    @Volatile private var lastCommittedSha: String = ""
 
     fun getConfig(): GitHubCloudConfig = GitHubCloudConfig(
         owner = prefs.getString(KEY_OWNER, "")?.trim() ?: "",
@@ -217,7 +218,9 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
         }
         val putRes = apiRequest("PUT", "/repos/${cfg.owner}/${cfg.repo}/contents/$cleanPath", cfg, payload)
         if (putRes.ok) {
-            val commitSha = putRes.json?.optJSONObject("commit")?.optString("sha")?.take(7) ?: ""
+            val fullSha = putRes.json?.optJSONObject("commit")?.optString("sha") ?: ""
+            if (fullSha.isNotBlank()) lastCommittedSha = fullSha
+            val commitSha = fullSha.take(7)
             LiveCaptionManager.onProgress(60, "Committed ($commitSha). Cloud build triggered!")
             GitHubApiResult(ok = true, body = "Committed $cleanPath to ${cfg.owner}/${cfg.repo}@${cfg.branch} ($commitSha). GitHub Actions APK build triggered!", json = putRes.json)
         } else {
@@ -313,7 +316,9 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
         LiveCaptionManager.onProgress(45, "Pushing edit to GitHub...")
         val putRes = apiRequest("PUT", "/repos/${cfg.owner}/${cfg.repo}/contents/$cleanPath", cfg, payload)
         if (putRes.ok) {
-            val commitSha = putRes.json?.optJSONObject("commit")?.optString("sha")?.take(7) ?: ""
+            val fullSha = putRes.json?.optJSONObject("commit")?.optString("sha") ?: ""
+            if (fullSha.isNotBlank()) lastCommittedSha = fullSha
+            val commitSha = fullSha.take(7)
             LiveCaptionManager.onProgress(65, "Committed ($commitSha). Cloud build started!")
             GitHubApiResult(ok = true, body = "Edited & committed $cleanPath ($commitSha). GitHub Actions APK build is starting!", json = putRes.json)
         } else putRes
@@ -333,9 +338,17 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
             }
             val latest = runs.getJSONObject(0)
             val runId = latest.optLong("id")
+            val headSha = latest.optString("head_sha")
             val status = latest.optString("status")
             val conclusion = latest.optString("conclusion")
             val htmlUrl = latest.optString("html_url")
+
+            // If we just committed a change, wait briefly for GitHub Actions to spin up the run for our new SHA
+            if (waitForFinish && lastCommittedSha.isNotBlank() && headSha != lastCommittedSha && attempt < 4) {
+                LiveCaptionManager.onProgress(32, "Waiting for GitHub Actions to start...")
+                delay(5_000L)
+                continue
+            }
 
             if (status == "completed") {
                 if (conclusion == "success") {
@@ -364,7 +377,7 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
             }
 
             val pct = (30 + (attempt * 2)).coerceAtMost(85)
-            LiveCaptionManager.onProgress(pct, "Cloud building APK ($status)...")
+            LiveCaptionManager.onProgress(pct, "Cloud building APK ($status, ${attempt * 10}s)...")
             delay(10_000L)
         }
         GitHubApiResult(ok = false, error = "Timed out waiting for GitHub Actions build. Check `cloud_build_status` again shortly.")

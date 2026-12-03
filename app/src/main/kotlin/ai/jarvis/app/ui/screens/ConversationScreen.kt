@@ -557,8 +557,13 @@ fun ConversationScreen(
                             mutedCol = mutedCol
                         )
 
-                        // Divider or separator for DeepThink & Search
-                        HorizontalDivider(color = lineCol.copy(alpha = 0.5f), thickness = 0.5f)
+                        // Divider for DeepThink & Search
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(lineCol.copy(alpha = 0.5f))
+                        )
 
                         // DeepThink & Search Toggles inside the media popup
                         Row(
@@ -584,7 +589,7 @@ fun ConversationScreen(
                                 horizontalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Psychology,
+                                    imageVector = Icons.Outlined.Psychology,
                                     contentDescription = "DeepThink",
                                     tint = if (isDeepThinkActive) accentCol else mutedCol,
                                     modifier = Modifier.size(16.dp)
@@ -593,7 +598,8 @@ fun ConversationScreen(
                                 Text(
                                     text = "DeepThink",
                                     color = if (isDeepThinkActive) accentCol else textCol,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
 
@@ -616,7 +622,7 @@ fun ConversationScreen(
                                 horizontalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Search,
+                                    imageVector = Icons.Outlined.Search,
                                     contentDescription = "Search",
                                     tint = if (isSearchActive) accentCol else mutedCol,
                                     modifier = Modifier.size(16.dp)
@@ -625,13 +631,12 @@ fun ConversationScreen(
                                 Text(
                                     text = "Search",
                                     color = if (isSearchActive) accentCol else textCol,
-                                    style = MaterialTheme.typography.bodyMedium
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
                     }
-                }
-                    )
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))

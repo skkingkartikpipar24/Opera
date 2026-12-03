@@ -305,6 +305,8 @@ class AgentOrchestrator(
         val openedAppsThisTurn = mutableSetOf<String>()
         var didRunTools = false
         var didRunCloudEdit = false
+        var lastCloudBuildSucceeded = false
+        var lastCloudBuildError: String? = null
         var cloudErrorEncountered: String? = null
         var selfModRetries = 0
 
@@ -323,6 +325,15 @@ class AgentOrchestrator(
             }
             accumulatedText.append(honestMsg)
             onPartialResponse(honestMsg)
+        } else if (didRunCloudEdit && !lastCloudBuildSucceeded) {
+            accumulatedText.clear()
+            val buildFailMsg = if (!lastCloudBuildError.isNullOrBlank()) {
+                "Boss, maine code edit GitHub par commit kiya tha, lekin Cloud APK Build fail ho gaya:\n$lastCloudBuildError\nIsliye naya update install nahi hua hai."
+            } else {
+                "Boss, maine code edit GitHub par commit kar diya hai, lekin Cloud APK Build abhi complete/verify nahi hua. Ek minute baad 'Check cloud_build_status and install' bolein."
+            }
+            accumulatedText.append(buildFailMsg)
+            onPartialResponse(buildFailMsg)
         }
 
         if (didRunTools) {
@@ -392,6 +403,27 @@ class AgentOrchestrator(
                         }
                         continue
                     }
+                    if (didRunCloudEdit && !lastCloudBuildSucceeded && selfModRetries < 4) {
+                        selfModRetries++
+                        android.util.Log.w("AgentOrchestrator", "SelfMod build-verify guard (retry=$selfModRetries): forcing build check / self-fix.")
+                        accumulatedText.clear()
+                        currentTurnPrompt = buildString {
+                            appendLine("Original user request: $userInput")
+                            if (executedStepsLog.isNotEmpty()) {
+                                appendLine()
+                                appendLine("Executed tool results so far:")
+                                executedStepsLog.forEachIndexed { i, entry -> appendLine("${i + 1}. $entry") }
+                            }
+                            appendLine()
+                            if (lastCloudBuildError != null) {
+                                appendLine("BUILD FAILED ERROR: $lastCloudBuildError")
+                                appendLine("You MUST fix this exact compiler/build error right now using cloud_read_file + cloud_edit_file, then call cloud_build_status(wait=true) and cloud_download_and_install_apk(wait=true).")
+                            } else {
+                                appendLine("You committed an edit via cloud_edit_file, but you have NOT verified a SUCCEEDED build + install yet! Call cloud_build_status(wait=true) and then cloud_download_and_install_apk(wait=true) NOW.")
+                            }
+                        }
+                        continue
+                    }
                     if (!didRunTools) {
                         ai.jarvis.app.floating.LiveCaptionManager.clearProgress()
                     }
@@ -427,6 +459,17 @@ class AgentOrchestrator(
                     }
                     if ((call.name == "cloud_edit_file" || call.name == "cloud_write_file") && result.success) {
                         didRunCloudEdit = true
+                        lastCloudBuildSucceeded = false
+                        lastCloudBuildError = null
+                    }
+                    if (call.name == "cloud_build_status" || call.name == "cloud_download_and_install_apk") {
+                        if (result.success && (call.name == "cloud_download_and_install_apk" || result.summary.contains("SUCCEEDED", ignoreCase = true))) {
+                            lastCloudBuildSucceeded = true
+                            lastCloudBuildError = null
+                        } else if (!result.success) {
+                            lastCloudBuildSucceeded = false
+                            lastCloudBuildError = result.error ?: result.summary
+                        }
                     }
                     if (call.name.startsWith("cloud_") && !result.success) {
                         cloudErrorEncountered = result.error ?: result.summary
@@ -582,6 +625,15 @@ class AgentOrchestrator(
             }
             accumulatedText.append(honestMsg)
             onPartialResponse(honestMsg)
+        } else if (didRunCloudEdit && !lastCloudBuildSucceeded) {
+            accumulatedText.clear()
+            val buildFailMsg = if (!lastCloudBuildError.isNullOrBlank()) {
+                "Boss, maine code edit GitHub par commit kiya tha, lekin Cloud APK Build fail ho gaya:\n$lastCloudBuildError\nIsliye naya update install nahi hua hai."
+            } else {
+                "Boss, maine code edit GitHub par commit kar diya hai, lekin Cloud APK Build abhi complete/verify nahi hua. Ek minute baad 'Check cloud_build_status and install' bolein."
+            }
+            accumulatedText.append(buildFailMsg)
+            onPartialResponse(buildFailMsg)
         }
 
         if (didRunTools) {
