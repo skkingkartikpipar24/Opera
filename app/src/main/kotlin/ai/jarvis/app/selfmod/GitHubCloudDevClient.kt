@@ -238,17 +238,71 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
         val existing = apiRequest("GET", "/repos/${cfg.owner}/${cfg.repo}/contents/$cleanPath?ref=${URLEncoder.encode(cfg.branch, "UTF-8")}", cfg)
         if (!existing.ok) return@withContext existing
         val b64 = existing.json?.optString("content", "")?.replace("\n", "") ?: ""
-        val decoded = String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8)
+        val decodedRaw = String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8)
+        val useCrlf = decodedRaw.contains("\r\n")
+        val decoded = decodedRaw.replace("\r\n", "\n")
         val sha = existing.json?.optString("sha", "") ?: ""
 
-        val count = decoded.split(target).size - 1
-        if (count == 0) {
-            return@withContext GitHubApiResult(ok = false, error = "Target block not found verbatim in $cleanPath. Read the exact lines first.")
+        fun stripLinePrefixes(block: String): String {
+            val rawLines = block.replace("\r\n", "\n").lines()
+            val nonBlank = rawLines.filter { it.isNotBlank() }
+            val linePrefixRegex = Regex("""^\d+:\s?""")
+            return if (nonBlank.isNotEmpty() && nonBlank.all { linePrefixRegex.containsMatchIn(it) }) {
+                rawLines.joinToString("\n") { it.replaceFirst(linePrefixRegex, "") }
+            } else {
+                block.replace("\r\n", "\n")
+            }
         }
-        if (count > 1 && !replaceAll) {
-            return@withContext GitHubApiResult(ok = false, error = "Target matched $count times in $cleanPath; provide more surrounding lines.")
+
+        val cleanTarget = stripLinePrefixes(target)
+        val cleanReplacement = stripLinePrefixes(replacement)
+
+        val count = decoded.split(cleanTarget).size - 1
+        val updatedNorm = when {
+            count == 1 -> decoded.replaceFirst(cleanTarget, cleanReplacement)
+            count > 1 && replaceAll -> decoded.replace(cleanTarget, cleanReplacement)
+            count > 1 -> return@withContext GitHubApiResult(ok = false, error = "Target matched $count times in $cleanPath; provide more surrounding lines.")
+            else -> {
+                // Fallback: trimmed line-by-line match (tolerates minor indentation differences from LLM)
+                val fileLines = decoded.lines()
+                val targetLines = cleanTarget.lines().let { tl ->
+                    var s = 0
+                    var e = tl.size
+                    while (s < e && tl[s].isBlank()) s++
+                    while (e > s && tl[e - 1].isBlank()) e--
+                    tl.subList(s, e)
+                }
+                if (targetLines.isEmpty()) {
+                    return@withContext GitHubApiResult(ok = false, error = "Target block is empty.")
+                }
+                val matchStarts = mutableListOf<Int>()
+                for (i in 0..(fileLines.size - targetLines.size)) {
+                    var allMatch = true
+                    for (j in targetLines.indices) {
+                        if (fileLines[i + j].trim() != targetLines[j].trim()) {
+                            allMatch = false
+                            break
+                        }
+                    }
+                    if (allMatch) matchStarts.add(i)
+                }
+                if (matchStarts.isEmpty()) {
+                    return@withContext GitHubApiResult(ok = false, error = "Target block not found in $cleanPath. Read the exact lines first.")
+                }
+                if (matchStarts.size > 1 && !replaceAll) {
+                    return@withContext GitHubApiResult(ok = false, error = "Target matched ${matchStarts.size} times in $cleanPath; provide more surrounding lines.")
+                }
+                val repLines = cleanReplacement.lines()
+                val mutable = fileLines.toMutableList()
+                val targetsToApply = if (replaceAll) matchStarts.reversed() else listOf(matchStarts.first())
+                for (startIdx in targetsToApply) {
+                    repeat(targetLines.size) { mutable.removeAt(startIdx) }
+                    mutable.addAll(startIdx, repLines)
+                }
+                mutable.joinToString("\n")
+            }
         }
-        val updated = if (replaceAll) decoded.replace(target, replacement) else decoded.replaceFirst(target, replacement)
+        val updated = if (useCrlf) updatedNorm.replace("\n", "\r\n") else updatedNorm
         val encoded = Base64.encodeToString(updated.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val payload = JSONObject().apply {
             put("message", commitMessage.ifBlank { "OPERA Cloud Self-Edit: patch $cleanPath" })
