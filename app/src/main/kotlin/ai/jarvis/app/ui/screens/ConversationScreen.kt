@@ -285,33 +285,52 @@ fun ConversationScreen(
                         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                     )
 
-                    val recentItems = listOf(
-                        "Video Editor Script Assistant",
-                        "Python Automation Pipeline",
-                        "Autonomous Capability Discovery",
-                        "UI Design System & Themes"
-                    )
+                    val recentItems = remember {
+                        mutableStateListOf(
+                            "Real Chat History & Menu Feature",
+                            "Video Editor Script Assistant",
+                            "Python Automation Pipeline",
+                            "UI Design System & Themes"
+                        )
+                    }
 
-                    recentItems.forEach { title ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { coroutineScope.launch { drawerState.close() } }
-                                .padding(horizontal = 8.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = title,
-                                color = textCol,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f)
-                            )
+                    // Save session when messages change or new chat
+                    LaunchedEffect(messages.size) {
+                        if (messages.size > 1) {
+                            val firstUserMsg = messages.firstOrNull { it.isUser }?.text ?: "New Conversation"
+                            val title = if (firstUserMsg.length > 28) firstUserMsg.take(28) + "..." else firstUserMsg
+                            if (!recentItems.contains(title)) {
+                                recentItems.add(0, title)
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.weight(1f))
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        items(recentItems) { title ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        coroutineScope.launch { drawerState.close() }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = title,
+                                    color = textCol,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
 
                     // Drawer Footer: Settings & Profile
                     Row(
