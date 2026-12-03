@@ -497,7 +497,7 @@ fun ConversationScreen(
                                         },
                                         onCancel = {
                                             onCancelAction(
-                                                agentTurnState.toolName,
+                                                 agentTurnState.toolName,
                                                 agentTurnState.auditLogId
                                             )
                                         }
@@ -522,42 +522,115 @@ fun ConversationScreen(
                     )
                 }
 
-                // DeepThink & Search Mode Pills (Matching Screen 3)
-                ExactFeaturePillsRow(
-                    isDeepThinkActive = isDeepThinkActive,
-                    isSearchActive = isSearchActive,
-                    lineCol = lineCol,
-                    bubbleCol = bubbleCol,
-                    textCol = textCol,
-                    mutedCol = mutedCol,
-                    accentCol = accentCol,
-                    onToggleDeepThink = { isDeepThinkActive = !isDeepThinkActive },
-                    onToggleSearch = { isSearchActive = !isSearchActive }
-                )
-
-                // Animated Media Upload Options Card (Camera, Photos, Files)
+                // Animated Media Upload Options Card (Camera, Photos, Files, DeepThink, Search)
                 AnimatedVisibility(
                     visible = showMediaSheet,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
-                    MediaUploadOptionsCard(
-                        onCameraClick = {
-                            showMediaSheet = false
-                            onCameraAction()
-                        },
-                        onGalleryClick = {
-                            showMediaSheet = false
-                            onGalleryAction()
-                        },
-                        onFolderClick = {
-                            showMediaSheet = false
-                            onFolderAction()
-                        },
-                        composerBg = composerBg,
-                        lineCol = lineCol,
-                        textCol = textCol,
-                        mutedCol = mutedCol
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .background(composerBg, shape = RoundedCornerShape(16.dp))
+                            .border(1.dp, lineCol, shape = RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Existing options: Camera, Gallery, Files
+                        MediaUploadOptionsCard(
+                            onCameraClick = {
+                                showMediaSheet = false
+                                onCameraAction()
+                            },
+                            onGalleryClick = {
+                                showMediaSheet = false
+                                onGalleryAction()
+                            },
+                            onFolderClick = {
+                                showMediaSheet = false
+                                onFolderAction()
+                            },
+                            composerBg = composerBg,
+                            lineCol = lineCol,
+                            textCol = textCol,
+                            mutedCol = mutedCol
+                        )
+
+                        // Divider or separator for DeepThink & Search
+                        HorizontalDivider(color = lineCol.copy(alpha = 0.5f), thickness = 0.5f)
+
+                        // DeepThink & Search Toggles inside the media popup
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // DeepThink Pill
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        if (isDeepThinkActive) accentCol.copy(alpha = 0.15f) else bubbleCol.copy(alpha = 0.5f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (isDeepThinkActive) accentCol else lineCol,
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { isDeepThinkActive = !isDeepThinkActive }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Psychology,
+                                    contentDescription = "DeepThink",
+                                    tint = if (isDeepThinkActive) accentCol else mutedCol,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "DeepThink",
+                                    color = if (isDeepThinkActive) accentCol else textCol,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+
+                            // Search Pill
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        if (isSearchActive) accentCol.copy(alpha = 0.15f) else bubbleCol.copy(alpha = 0.5f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (isSearchActive) accentCol else lineCol,
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { isSearchActive = !isSearchActive }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = "Search",
+                                    tint = if (isSearchActive) accentCol else mutedCol,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Search",
+                                    color = if (isSearchActive) accentCol else textCol,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                    }
+                }
                     )
                 }
 
