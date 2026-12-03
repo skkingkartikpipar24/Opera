@@ -509,7 +509,7 @@ fun ConversationScreen(
                 }
 
                 // Above-composer Suggestion Cards (Shown when messages exist, matching Screen 2)
-                if (messages.isNotEmpty() && liveUiConfig.showSuggestionCards) {
+                if (messages.isNotEmpty() && liveUiConfig.showSuggestionCards && liveUiConfig.suggestionCards.isNotEmpty()) {
                     ExactSuggestionCardsRow(
                         bubbleCol = bubbleCol,
                         lineCol = lineCol,
