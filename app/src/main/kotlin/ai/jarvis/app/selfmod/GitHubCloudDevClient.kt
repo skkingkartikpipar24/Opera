@@ -145,7 +145,7 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
         val qLower = q.lowercase()
         val branchEncoded = URLEncoder.encode(cfg.branch, "UTF-8")
         coroutineScope {
-            for (batch in prioritized.chunked(12)) {
+            for (batch in prioritized.chunked(15)) {
                 if (matches.size >= 25) break
                 val batchResults = batch.map { p ->
                     async(Dispatchers.IO) {
@@ -415,23 +415,49 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
 
         val apkFile = File(context.cacheDir, "opera_cloud_update.apk")
         try {
-            val conn = (URL(assetApiUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 60_000
-                instanceFollowRedirects = true
-                setRequestProperty("Authorization", "Bearer ${cfg.token}")
-                setRequestProperty("Accept", "application/octet-stream")
-                setRequestProperty("User-Agent", "OPERA-Android-SelfDev")
+            var currentUrl = assetApiUrl
+            var useAuth = true
+            var conn: HttpURLConnection? = null
+            for (hop in 0..4) {
+                val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15_000
+                    readTimeout = 90_000
+                    instanceFollowRedirects = false
+                    if (useAuth) {
+                        setRequestProperty("Authorization", "Bearer ${cfg.token}")
+                        setRequestProperty("Accept", "application/octet-stream")
+                    }
+                    setRequestProperty("User-Agent", "OPERA-Android-SelfDev")
+                }
+                val code = c.responseCode
+                if (code in 301..308) {
+                    val loc = c.getHeaderField("Location")
+                    c.disconnect()
+                    if (loc.isNullOrBlank()) {
+                        return@withContext GitHubApiResult(ok = false, error = "APK redirect missing Location header (HTTP $code)")
+                    }
+                    currentUrl = loc
+                    useAuth = false // Never forward GitHub Bearer token to S3 / objects.githubusercontent.com
+                    continue
+                }
+                conn = c
+                break
             }
-            val code = conn.responseCode
+            val finalConn = conn ?: return@withContext GitHubApiResult(ok = false, error = "Too many redirects downloading APK.")
+            val code = finalConn.responseCode
             if (code !in 200..299) {
+                finalConn.disconnect()
                 return@withContext GitHubApiResult(ok = false, error = "Failed to download APK asset (HTTP $code)")
             }
-            conn.inputStream.use { input ->
+            finalConn.inputStream.use { input ->
                 apkFile.outputStream().use { output ->
                     input.copyTo(output)
                 }
+            }
+            finalConn.disconnect()
+            if (apkFile.length() < 1_000_000L) {
+                return@withContext GitHubApiResult(ok = false, error = "Downloaded APK is incomplete (${apkFile.length()} bytes). Please retry.")
             }
         } catch (e: Exception) {
             return@withContext GitHubApiResult(ok = false, error = "APK download error: ${e.message}")
