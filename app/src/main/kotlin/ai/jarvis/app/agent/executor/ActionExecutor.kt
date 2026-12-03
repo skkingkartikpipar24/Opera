@@ -1074,7 +1074,9 @@ class ActionExecutor(val context: Context) {
                 ?: arguments["chat_background_opacity"]?.toString()?.toFloatOrNull()?.let { patch["chatBackgroundOpacity"] = it }
 
             arguments["suggestion_cards_json"]?.toString()?.takeIf { it.isNotBlank() }?.let { raw ->
-                patch["suggestionCards"] = org.json.JSONArray(raw)
+                val arr = org.json.JSONArray(raw)
+                patch["suggestionCards"] = arr
+                patch["showSuggestionCards"] = arr.length() > 0
             }
 
             ai.jarvis.app.floating.LiveCaptionManager.onProgress(65, "Applying live UI theme...")

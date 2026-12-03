@@ -38,7 +38,8 @@ data class LiveUiConfig(
     val floatingOpacity: Float = -1f,
     val chatBackgroundImagePath: String = "",
     val chatBackgroundOpacity: Float = 0.42f,
-    val suggestionCards: List<UiSuggestionCard> = emptyList()
+    val suggestionCards: List<UiSuggestionCard> = emptyList(),
+    val showSuggestionCards: Boolean = true
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("appTitle", appTitle)
@@ -58,6 +59,7 @@ data class LiveUiConfig(
         put("floatingOpacity", floatingOpacity.toDouble())
         put("chatBackgroundImagePath", chatBackgroundImagePath)
         put("chatBackgroundOpacity", chatBackgroundOpacity.toDouble())
+        put("showSuggestionCards", showSuggestionCards)
         if (suggestionCards.isNotEmpty()) {
             val arr = JSONArray()
             suggestionCards.forEach { card ->
@@ -115,7 +117,8 @@ data class LiveUiConfig(
                 floatingOpacity = json.optDouble("floatingOpacity", -1.0).toFloat(),
                 chatBackgroundImagePath = json.optString("chatBackgroundImagePath", "").trim(),
                 chatBackgroundOpacity = json.optDouble("chatBackgroundOpacity", 0.42).toFloat().coerceIn(0.1f, 1.0f),
-                suggestionCards = cardsList
+                suggestionCards = cardsList,
+                showSuggestionCards = json.optBoolean("showSuggestionCards", true)
             )
         }
     }
