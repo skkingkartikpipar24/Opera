@@ -47,11 +47,15 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
 
     private var customTitle: String = "Opera AI"
     private var currentAccentColor: Int = Color.parseColor("#00E5FF")
+    private var lastAppliedOpacity: Float = 0.65f
+    private var lastAppliedAccentHex: String = "#00E5FF"
     private var isOnlineMonitorActive: Boolean = false
+    private var isTaskGreenGlowActive: Boolean = false
 
     private var pulseAnimator: ValueAnimator? = null
     private var spinAnimator: ObjectAnimator? = null
     private var onlineGlowAnimator: ValueAnimator? = null
+    private var taskGreenGlowAnimator: ValueAnimator? = null
     private var autoCollapseRunnable: Runnable? = null
 
     init {
@@ -236,6 +240,8 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
     }
 
     private fun applyRawColors(opacity: Float, accentHexInput: String) {
+        lastAppliedOpacity = opacity
+        lastAppliedAccentHex = accentHexInput
         post {
             try {
                 val normalized = if (accentHexInput.startsWith("#")) accentHexInput else "#$accentHexInput"
@@ -277,6 +283,8 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
                 progressTrack.visibility = View.GONE
                 if (isOnlineMonitorActive) {
                     applyOnlineGlowVisual()
+                } else {
+                    stopTaskGreenGlow()
                 }
                 return@post
             }
@@ -303,15 +311,21 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
             if (clamped < 100) {
                 pulseAnimator?.cancel()
                 statusIndicator.alpha = 1.0f
-                (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#F59E0B"))
+                (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#10EB81"))
+                (progressFill.background as? GradientDrawable)?.setColor(Color.parseColor("#10EB81"))
+                progressBadge.setTextColor(Color.parseColor("#34D399"))
                 if (spinAnimator?.isRunning != true) spinAnimator?.start()
                 statusLabel.text = "Working"
-                statusLabel.setTextColor(Color.parseColor("#FCD34D"))
+                statusLabel.setTextColor(Color.parseColor("#34D399"))
+                startTaskGreenGlow()
             } else {
                 spinAnimator?.cancel()
                 (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#10B981"))
                 statusLabel.text = "Done"
                 statusLabel.setTextColor(Color.parseColor("#10B981"))
+                if (!isOnlineMonitorActive) {
+                    stopTaskGreenGlow()
+                }
                 scheduleAutoCollapse(delayMs = 2500L)
             }
         }
@@ -344,9 +358,42 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
                 val dotScale = 0.90f + v * 0.45f
                 statusIndicator.scaleX = dotScale
                 statusIndicator.scaleY = dotScale
-                containerCard.alpha = 0.78f + v * 0.22f
+                containerCard.alpha = 0.85f + v * 0.15f
             }
         }
+
+        taskGreenGlowAnimator = ValueAnimator.ofFloat(0.0f, 1.0f).apply {
+            duration = 850L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { anim ->
+                val v = anim.animatedValue as Float
+                val bgAlpha = (lastAppliedOpacity.coerceIn(0.35f, 0.95f) * 255).toInt()
+                val cardBg = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14f).toFloat()
+                    setColor(Color.argb(bgAlpha, 8, (22 + (v * 30)).toInt(), (18 + (v * 18)).toInt()))
+                    setStroke(dp(1.8f + v * 0.9f), Color.argb((150 + (v * 105)).toInt(), 16, 235, 129))
+                }
+                containerCard.background = cardBg
+                containerCard.elevation = dp(6f + v * 8f).toFloat()
+            }
+        }
+    }
+
+    private fun startTaskGreenGlow() {
+        isTaskGreenGlowActive = true
+        if (taskGreenGlowAnimator?.isRunning != true) {
+            taskGreenGlowAnimator?.start()
+        }
+    }
+
+    private fun stopTaskGreenGlow() {
+        if (!isTaskGreenGlowActive) return
+        isTaskGreenGlowActive = false
+        taskGreenGlowAnimator?.cancel()
+        containerCard.elevation = dp(4f).toFloat()
+        applyRawColors(lastAppliedOpacity, lastAppliedAccentHex)
     }
 
     fun setMonitorOnline(online: Boolean, summary: String = "") {
@@ -362,6 +409,7 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
                 statusIndicator.scaleY = 1f
                 containerCard.alpha = 1f
                 if (progressBadge.visibility != View.VISIBLE) {
+                    stopTaskGreenGlow()
                     setVoiceState(JarvisVoiceState.IDLE)
                 }
             }
@@ -374,6 +422,7 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
         statusIndicator.visibility = View.VISIBLE
         (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#10B981"))
         if (onlineGlowAnimator?.isRunning != true) onlineGlowAnimator?.start()
+        startTaskGreenGlow()
         statusLabel.text = "Online"
         statusLabel.setTextColor(Color.parseColor("#34D399"))
         if (summary.isNotBlank() && subtitleText.visibility != View.VISIBLE) {
@@ -492,5 +541,6 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
         pulseAnimator?.cancel()
         spinAnimator?.cancel()
         onlineGlowAnimator?.cancel()
+        taskGreenGlowAnimator?.cancel()
     }
 }
