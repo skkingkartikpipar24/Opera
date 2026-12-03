@@ -43,7 +43,8 @@ class GeminiApiClient(
         history: List<MessageEntity>,
         systemPrompt: String,
         includeTools: Boolean = true,
-        mediaItems: List<GeminiMediaItem>? = null
+        mediaItems: List<GeminiMediaItem>? = null,
+        overrideModel: String? = null
     ): Flow<GeminiStreamEvent> = flow {
         var attempts = 0
         var success = false
@@ -67,7 +68,7 @@ class GeminiApiClient(
 
             val currentKey = keyInfo.key
             attemptedKeysInThisTurn.add(currentKey)
-            val currentModel = keyManager.getSelectedModel()
+            val currentModel = overrideModel?.takeIf { it.isNotBlank() } ?: keyManager.getSelectedModel()
             Log.i(TAG, "Attempt $attempts using key ${keyInfo.maskedKey} on model $currentModel")
 
             var connection: HttpURLConnection? = null

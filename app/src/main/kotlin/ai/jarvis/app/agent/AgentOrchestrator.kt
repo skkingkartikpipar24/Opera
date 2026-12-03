@@ -314,7 +314,18 @@ class AgentOrchestrator(
             val maxToolSteps = 14
             for (stepIdx in 0 until maxToolSteps) {
                 val basePct = (12 + stepIdx * 9).coerceAtMost(88)
-                if (didRunTools) {
+                if (isCodeSelfModRequest && ghCloudConfig.isReady && !didRunCloudEdit) {
+            accumulatedText.clear()
+            val honestMsg = if (cloudErrorEncountered != null) {
+                "Boss, GitHub Cloud Self-Build me error aaya: $cloudErrorEncountered. Isliye code edit nahi ho paya — kripya Settings me GitHub config/PAT check karein."
+            } else {
+                "Boss, maine GitHub se source code read kiya tha lekin edit commit (`cloud_edit_file`) complete nahi ho paya. Maine koi jhootha/fake change apply nahi kiya — ek baar phir se bolein ya thoda specific batayein."
+            }
+            accumulatedText.append(honestMsg)
+            onPartialResponse(honestMsg)
+        }
+
+        if (didRunTools) {
                     ai.jarvis.app.floating.LiveCaptionManager.onProgress(
                         basePct,
                         "Step ${stepIdx + 1} thinking..."
@@ -330,7 +341,8 @@ class AgentOrchestrator(
                     history = history,
                     systemPrompt = systemPrompt,
                     includeTools = true,
-                    mediaItems = stepMediaItems
+                    mediaItems = stepMediaItems,
+                    overrideModel = if (isCodeSelfModRequest && ghCloudConfig.isReady) "gemini-2.5-flash" else null
                 ).collect { event ->
                     when (event) {
                         is GeminiStreamEvent.TextChunk -> {
@@ -546,6 +558,17 @@ class AgentOrchestrator(
                     "duration_seconds" to if (isCont) parsedDurationSec else 0
                 )
             )
+        }
+
+        if (isCodeSelfModRequest && ghCloudConfig.isReady && !didRunCloudEdit) {
+            accumulatedText.clear()
+            val honestMsg = if (cloudErrorEncountered != null) {
+                "Boss, GitHub Cloud Self-Build me error aaya: $cloudErrorEncountered. Isliye code edit nahi ho paya — kripya Settings me GitHub config/PAT check karein."
+            } else {
+                "Boss, maine GitHub se source code read kiya tha lekin edit commit (`cloud_edit_file`) complete nahi ho paya. Maine koi jhootha/fake change apply nahi kiya — ek baar phir se bolein ya thoda specific batayein."
+            }
+            accumulatedText.append(honestMsg)
+            onPartialResponse(honestMsg)
         }
 
         if (didRunTools) {
