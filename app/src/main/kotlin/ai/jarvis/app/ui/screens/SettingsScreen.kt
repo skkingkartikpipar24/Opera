@@ -170,7 +170,7 @@ fun SettingsScreen(
     var testVoiceStatus by remember { mutableStateOf<String?>(null) }
     var speechRate by remember { mutableFloatStateOf(1.0f) }
 
-    // Opera Design Studio States
+        // Opera Design Studio States
     var transparentBoxEnabled by remember { mutableStateOf(profile.transparentBoxEnabled) }
     var transparentBoxOpacity by remember { mutableFloatStateOf(profile.transparentBoxOpacity) }
     var transparentBoxColor by remember { mutableStateOf(profile.transparentBoxColor) }
@@ -180,7 +180,7 @@ fun SettingsScreen(
     var voicePitchVal by remember { mutableFloatStateOf(profile.voicePitch) }
     var previewHudStatus by remember { mutableStateOf<String?>(null) }
     var customPersonalityPromptInput by remember { mutableStateOf(profile.customPersonalityPrompt) }
-    var promptSavedStatus by remember { mutableStateOf<String?>(null) }
+    var promptSavedStatus by remember { mutableStateOf<String?>(if (profile.customPersonalityPrompt.isBlank()) "Mandatory: Enter custom personality to use Opera" else null) }
 
     // Background & System state
     var backgroundKeepAlive by remember { mutableStateOf(true) }
