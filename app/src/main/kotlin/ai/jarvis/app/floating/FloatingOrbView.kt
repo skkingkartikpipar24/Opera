@@ -1,35 +1,5 @@
 package ai.jarvis.app.floating
 
-import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.SweepGradient
-import android.view.Gravity
-import android.view.View
-import android.view.animation.LinearInterpolator
-import android.widget.FrameLayout
-import android.widget.TextView
-import ai.jarvis.app.model.JarvisVoiceState
-
-/**
- * Animated Floating Orb View for JARVIS / Opera.
- *
- * Requirements:
- * 1. LISTENING ("meri baat sune"):
- *    - Glows and shines vibrantly ("chamakne lage") with pulsating radiant neon aura.
- * 2. PROCESSING ("process kare"):
- *    - Spins continuously in full 360-degree rotation ("full gol ghumne lag jayega").
- * 3. RESPONDING:
- *    - Speaking breathing pulse.
- * 4. IDLE:
- *    - Resting clean obsidian-cyan badge.
- */
-package ai.jarvis.app.floating
-
 import android.content.Context
 import android.graphics.Outline
 import android.view.Gravity
@@ -95,4 +65,3 @@ class FloatingOrbView(context: Context) : FrameLayout(context) {
         currentState = state
     }
 }
-
