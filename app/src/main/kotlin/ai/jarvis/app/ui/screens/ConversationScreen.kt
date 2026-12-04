@@ -296,13 +296,13 @@ fun ConversationScreen(
                         "UI Design System & Themes"
                     )
 
-                    Column(
+                    LazyColumn(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        recentItems.forEach { title ->
+                        items(recentItems) { title ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
