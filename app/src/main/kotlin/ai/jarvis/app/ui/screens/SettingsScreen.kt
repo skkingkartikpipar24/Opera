@@ -1835,6 +1835,49 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            // Floating Pose Studio Button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF12101B))
+                    .border(1.dp, Color(0xFF2B2440), RoundedCornerShape(12.dp))
+                    .clickable {
+                        try {
+                            val intent = android.content.Intent(context, ai.jarvis.app.MainActivity::class.java).apply {
+                                flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                putExtra("route_to", "floating_pose_studio")
+                            }
+                            context.startActivity(intent)
+                        } catch (_: Exception) {}
+                    }
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Floating Character Pose Studio 🌸", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(text = "Customize GIFs, poses & feelings for the floating character", color = Color(0xFFA1A1AA), fontSize = 11.sp)
+                }
+                androidx.compose.material3.Button(
+                    onClick = {
+                        try {
+                            val intent = android.content.Intent(context, ai.jarvis.app.MainActivity::class.java).apply {
+                                flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                putExtra("route_to", "floating_pose_studio")
+                            }
+                            context.startActivity(intent)
+                        } catch (_: Exception) {}
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF7C3AED))
+                ) {
+                    Text("Open Studio", color = Color.White, fontSize = 11.sp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             // Floating Assistant Bubble Switch
             Row(
                 modifier = Modifier.fillMaxWidth(),
