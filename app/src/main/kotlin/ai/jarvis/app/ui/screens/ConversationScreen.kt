@@ -288,7 +288,7 @@ fun ConversationScreen(
                     val context = LocalContext.current
                     val savedChats = remember {
                         try {
-                            val db = ai.jarvis.app.data.AppDatabase.getDatabase(context)
+                            val db = ai.jarvis.app.data.DatabaseProvider.getDatabase(context)
                             db.chatSessionDao().getAllSessions().map { it.title }.take(20)
                         } catch (e: Exception) {
                             emptyList<String>()
