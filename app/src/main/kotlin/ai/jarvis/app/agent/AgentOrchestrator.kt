@@ -241,7 +241,7 @@ class AgentOrchestrator(
         }
 
         val isPoseStudioRequest = (cleanLower.contains("pose") || cleanLower.contains("character") ||
-            cleanLower.contains("floating bar ke saath") || cleanLower.contains("floting bar ke saath") ||
+            cleanLower.contains("avatar") || cleanLower.contains("floating") || cleanLower.contains("floting") ||
             cleanLower.contains("feeling") || cleanLower.contains("blink") ||
             cleanLower.contains("gussa") || cleanLower.contains("naraj") ||
             cleanLower.contains("happy") || cleanLower.contains("sad") || cleanLower.contains("sorry")) &&
@@ -250,22 +250,22 @@ class AgentOrchestrator(
             cleanLower.contains("badlo") || cleanLower.contains("kholo") || cleanLower.contains("lagao"))
 
         val ghCloudConfig = ai.jarvis.app.selfmod.GitHubCloudDevClient.getInstance(context).getConfig()
-        val hasUiTarget = cleanLower.contains("app") || cleanLower.contains("opera") ||
-            cleanLower.contains("suggestion") || cleanLower.contains("chip") ||
-            cleanLower.contains("card") || cleanLower.contains("button") ||
-            cleanLower.contains("option") || cleanLower.contains("deepthink") ||
-            cleanLower.contains("search") || cleanLower.contains("menu") ||
-            cleanLower.contains("icon") || cleanLower.contains("bar") ||
-            cleanLower.contains("layout") || cleanLower.contains("panel") ||
-            cleanLower.contains("widget") || cleanLower.contains("media") ||
-            cleanLower.contains("+") || cleanLower.contains("ui") ||
-            cleanLower.contains("screen") || cleanLower.contains("feature") ||
-            cleanLower.contains("code") || cleanLower.contains("github") ||
-            cleanLower.contains("cloud") || cleanLower.contains("orb") ||
-            cleanLower.contains("avatar") || cleanLower.contains("floating") ||
+        val mentionsExternalTask = cleanLower.contains("youtube") || cleanLower.contains("whatsapp") ||
+            cleanLower.contains("chatgpt") || cleanLower.contains("chrome") ||
+            cleanLower.contains("instagram") || cleanLower.contains("spotify") ||
+            cleanLower.contains("flashlight") || cleanLower.contains("torch") ||
+            cleanLower.contains("volume") || cleanLower.contains("bluetooth") ||
+            cleanLower.contains("alarm") || cleanLower.contains("call ") ||
+            cleanLower.contains("sms")
+        val mentionsOperaSelf = cleanLower.contains("tumhare app") || cleanLower.contains("apne app") ||
+            cleanLower.contains("opera app") || cleanLower.contains("opera me") ||
+            cleanLower.contains("opera ke") || cleanLower.contains("khud ko") ||
+            cleanLower.contains("khud me") || cleanLower.contains("apne code") ||
+            cleanLower.contains("source code") || cleanLower.contains("github") ||
+            cleanLower.contains("cloud build") || cleanLower.contains("self build") ||
+            cleanLower.contains("deepthink") || cleanLower.contains("suggestion") ||
             cleanLower.contains("sidebar") || cleanLower.contains("drawer") ||
-            cleanLower.contains("setting") || cleanLower.contains("khud") ||
-            cleanLower.contains("apne") || cleanLower.contains("tumhare")
+            (cleanLower.contains("feature") && !mentionsExternalTask)
         val hasModAction = cleanLower.contains("hata") || cleanLower.contains("remove") ||
             cleanLower.contains("delete") || cleanLower.contains("add") ||
             cleanLower.contains("banao") || cleanLower.contains("change") ||
@@ -283,7 +283,7 @@ class AgentOrchestrator(
             cleanLower.contains("menu") || cleanLower.contains("feature") ||
             cleanLower.contains("code") || cleanLower.contains("move") ||
             cleanLower.contains("shift"))
-        val isSelfModRequest = !isPoseStudioRequest && hasUiTarget && hasModAction
+        val isSelfModRequest = !isPoseStudioRequest && mentionsOperaSelf && hasModAction && (!mentionsExternalTask || cleanLower.contains("github") || cleanLower.contains("source code"))
         val isCodeSelfModRequest = isSelfModRequest && !isThemeOnlyRequest
 
         val initialScreenSnippet = buildScreenContextSnippet()
