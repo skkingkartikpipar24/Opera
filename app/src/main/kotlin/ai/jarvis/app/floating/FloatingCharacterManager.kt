@@ -43,6 +43,15 @@ class FloatingCharacterManager private constructor(private val context: Context)
     private val _posesVersion = MutableStateFlow(0)
     val posesVersion: StateFlow<Int> = _posesVersion.asStateFlow()
 
+    private val _characterScale = MutableStateFlow(prefs.getFloat(KEY_CHAR_SCALE, 1.0f).coerceIn(0.55f, 2.2f))
+    val characterScale: StateFlow<Float> = _characterScale.asStateFlow()
+
+    fun setCharacterScale(scale: Float) {
+        val clamped = scale.coerceIn(0.55f, 2.2f)
+        prefs.edit().putFloat(KEY_CHAR_SCALE, clamped).apply()
+        _characterScale.value = clamped
+    }
+
     private val _openPoseStudioSignal = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val openPoseStudioSignal: SharedFlow<Unit> = _openPoseStudioSignal.asSharedFlow()
 
@@ -214,7 +223,8 @@ class FloatingCharacterManager private constructor(private val context: Context)
     }
 
     /**
-     * Edge-connected flood-fill removal of near-black backgrounds so dark outfits/hair inside the character remain 100% intact.
+     * Edge-connected flood-fill removal of black/dark/uniform backgrounds so internal dark outfits/hair stay 100% intact,
+     * followed by tight transparent bounding-box crop.
      */
     private fun removeBlackBackground(src: Bitmap): Bitmap {
         val w = src.width
@@ -222,26 +232,55 @@ class FloatingCharacterManager private constructor(private val context: Context)
         val pixels = IntArray(w * h)
         src.getPixels(pixels, 0, w, 0, 0, w, h)
 
+        // Sample 4 corners to detect solid/dark background color
+        val corners = intArrayOf(pixels[0], pixels[w - 1], pixels[(h - 1) * w], pixels[h * w - 1])
+        var bgR = 0
+        var bgG = 0
+        var bgB = 0
+        var cornerCount = 0
+        for (c in corners) {
+            if (Color.alpha(c) >= 16) {
+                bgR += Color.red(c)
+                bgG += Color.green(c)
+                bgB += Color.blue(c)
+                cornerCount++
+            }
+        }
+        if (cornerCount > 0) {
+            bgR /= cornerCount
+            bgG /= cornerCount
+            bgB /= cornerCount
+        }
+        val cornersAreUniformDark = maxOf(bgR, bgG, bgB) <= 45
+
         val visited = BooleanArray(w * h)
         val isBg = BooleanArray(w * h)
         val queue = IntArray(w * h)
         var head = 0
         var tail = 0
 
-        fun isNearBlack(pixel: Int): Boolean {
+        fun isEdgeBg(pixel: Int): Boolean {
             val a = Color.alpha(pixel)
-            if (a < 16) return true
+            if (a < 20) return true
             val r = Color.red(pixel)
             val g = Color.green(pixel)
             val b = Color.blue(pixel)
-            return maxOf(r, g, b) <= 12
+            val maxC = maxOf(r, g, b)
+            if (maxC <= 22) return true
+            if (cornersAreUniformDark) {
+                val dr = r - bgR
+                val dg = g - bgG
+                val db = b - bgB
+                if (dr * dr + dg * dg + db * db <= 24 * 24) return true
+            }
+            return false
         }
 
         fun enqueueIfBg(x: Int, y: Int) {
             val idx = y * w + x
             if (!visited[idx]) {
                 visited[idx] = true
-                if (isNearBlack(pixels[idx])) {
+                if (isEdgeBg(pixels[idx])) {
                     isBg[idx] = true
                     queue[tail++] = idx
                 }
@@ -267,13 +306,18 @@ class FloatingCharacterManager private constructor(private val context: Context)
             if (cy + 1 < h) enqueueIfBg(cx, cy + 1)
         }
 
-        // Apply transparency + subtle 1px edge feathering
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+
+        // Apply transparency + subtle 1px edge feathering and compute tight bounds
         for (i in pixels.indices) {
+            val cx = i % w
+            val cy = i / w
             if (isBg[i]) {
                 pixels[i] = Color.TRANSPARENT
             } else {
-                val cx = i % w
-                val cy = i / w
                 val touchesBg = (cx > 0 && isBg[i - 1]) ||
                     (cx + 1 < w && isBg[i + 1]) ||
                     (cy > 0 && isBg[i - w]) ||
@@ -281,16 +325,30 @@ class FloatingCharacterManager private constructor(private val context: Context)
                 if (touchesBg) {
                     val p = pixels[i]
                     val maxC = maxOf(Color.red(p), Color.green(p), Color.blue(p))
-                    if (maxC < 28) {
-                        val softA = ((maxC / 28f) * 200).toInt().coerceIn(40, 220)
+                    if (maxC < 36) {
+                        val softA = ((maxC / 36f) * 190).toInt().coerceIn(30, 210)
                         pixels[i] = Color.argb(softA, Color.red(p), Color.green(p), Color.blue(p))
                     }
                 }
+                if (cx < minX) minX = cx
+                if (cx > maxX) maxX = cx
+                if (cy < minY) minY = cy
+                if (cy > maxY) maxY = cy
             }
         }
 
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         out.setPixels(pixels, 0, w, 0, 0, w, h)
+        if (maxX >= minX && maxY >= minY) {
+            val pad = 4
+            val cx0 = (minX - pad).coerceAtLeast(0)
+            val cy0 = (minY - pad).coerceAtLeast(0)
+            val cw = ((maxX + pad).coerceAtMost(w - 1) - cx0 + 1).coerceAtLeast(1)
+            val ch = ((maxY + pad).coerceAtMost(h - 1) - cy0 + 1).coerceAtLeast(1)
+            val cropped = Bitmap.createBitmap(out, cx0, cy0, cw, ch)
+            if (cropped !== out) out.recycle()
+            return cropped
+        }
         return out
     }
 
@@ -298,6 +356,7 @@ class FloatingCharacterManager private constructor(private val context: Context)
         private const val PREFS_NAME = "jarvis_floating_char_prefs"
         private const val KEY_ACTIVE_FEELING = "active_feeling"
         private const val KEY_POSE_PREFIX = "pose_"
+        private const val KEY_CHAR_SCALE = "char_scale"
 
         val ALL_FEELINGS = listOf(
             "idle", "blink", "happy", "sad", "angry", "sorry", "working", "speaking", "listening"

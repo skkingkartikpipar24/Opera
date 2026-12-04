@@ -181,8 +181,31 @@ class FloatingAssistantService : Service() {
         var initialTouchX = 0f
         var initialTouchY = 0f
         var isClick = false
+        val charManager = FloatingCharacterManager.getInstance(this)
+        var activeScale = charManager.characterScale.value
+        val scaleDetector = android.view.ScaleGestureDetector(
+            this,
+            object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+                    activeScale = (activeScale * detector.scaleFactor).coerceIn(0.55f, 2.2f)
+                    floatingCaptionView?.applyCharacterScale(activeScale)
+                    try { windowManager?.updateViewLayout(floatingView, params) } catch (_: Exception) {}
+                    isClick = false
+                    return true
+                }
+
+                override fun onScaleEnd(detector: android.view.ScaleGestureDetector) {
+                    charManager.setCharacterScale(activeScale)
+                }
+            }
+        )
 
         floatingView?.setOnTouchListener { _, event ->
+            scaleDetector.onTouchEvent(event)
+            if (event.pointerCount > 1 || scaleDetector.isInProgress) {
+                isClick = false
+                return@setOnTouchListener true
+            }
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = params.x

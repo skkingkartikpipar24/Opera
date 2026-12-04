@@ -265,6 +265,38 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
                 applyBestPoseForCurrentState()
             }
         }
+        viewScope.launch {
+            charManager.characterScale.collect { s ->
+                applyCharacterScale(s)
+            }
+        }
+    }
+
+    fun applyCharacterScale(scale: Float) {
+        val s = scale.coerceIn(0.55f, 2.2f)
+        val charW = dp(92f * s)
+        val charH = dp(248f * s)
+        characterContainer.layoutParams = (characterContainer.layoutParams as LinearLayout.LayoutParams).apply {
+            width = charW
+            height = charH + dp(18f * s)
+        }
+        glowView.layoutParams = (glowView.layoutParams as LayoutParams).apply {
+            width = charW
+            height = charH
+        }
+        characterImageView.layoutParams = (characterImageView.layoutParams as LayoutParams).apply {
+            width = charW
+            height = charH
+        }
+        characterVideoView.layoutParams = (characterVideoView.layoutParams as LayoutParams).apply {
+            width = charW
+            height = charH
+        }
+        shadowView.layoutParams = (shadowView.layoutParams as LayoutParams).apply {
+            width = dp(62f * s)
+            height = dp(12f * s)
+        }
+        requestLayout()
     }
 
     private fun resolveTargetFeeling(): String {
