@@ -1230,7 +1230,7 @@ fun ExactComposerBar(
         Box(
             modifier = Modifier
                 .padding(bottom = 2.dp)
-                .size(40.dp)
+                .size(36.dp)
                 .clip(CircleShape)
                 .background(if (isMediaMenuVisible) accentCol.copy(alpha = 0.2f) else composerBg)
                 .border(1.dp, if (isMediaMenuVisible) accentCol else lineCol, CircleShape)
@@ -1241,7 +1241,7 @@ fun ExactComposerBar(
                 imageVector = Icons.Outlined.Add,
                 contentDescription = "Upload Media",
                 tint = if (isMediaMenuVisible) accentCol else textCol,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
 
