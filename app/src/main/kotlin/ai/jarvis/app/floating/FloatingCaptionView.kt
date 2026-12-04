@@ -93,18 +93,31 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
             )
         }
 
-        // Anime Girl Avatar (Borderless circular avatar on the floating bar)
+        // Anime Girl Avatar (Borderless circular face-cropped avatar on the floating bar)
         val avatarView = ImageView(context).apply {
-            val avSize = dp(24f)
+            val avSize = dp(28f)
             layoutParams = LinearLayout.LayoutParams(avSize, avSize).apply {
                 rightMargin = dp(6f)
             }
-            scaleType = ImageView.ScaleType.CENTER_CROP
+            scaleType = ImageView.ScaleType.MATRIX
             setImageResource(ai.jarvis.app.R.drawable.opera_avatar)
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val d = drawable ?: return@addOnLayoutChangeListener
+                val vw = v.width.toFloat()
+                val vh = v.height.toFloat()
+                if (vw <= 0f || vh <= 0f || d.intrinsicWidth <= 0 || d.intrinsicHeight <= 0) return@addOnLayoutChangeListener
+                val scale = maxOf(vw / d.intrinsicWidth, vh / d.intrinsicHeight) * 1.45f
+                val tx = (vw - d.intrinsicWidth * scale) / 2f
+                val ty = -(d.intrinsicHeight * scale * 0.05f)
+                imageMatrix = android.graphics.Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(tx, ty)
                 }
             }
         }
