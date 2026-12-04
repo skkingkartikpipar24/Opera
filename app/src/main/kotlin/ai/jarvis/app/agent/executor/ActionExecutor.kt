@@ -162,7 +162,27 @@ class ActionExecutor(val context: Context) {
         }
     }
 
-    private fun executeListApplications(arguments: Map<String, Any?>): ActionExecutionResult {
+    // Added uninstall application execution handler
+    private fun executeUninstallApplication(arguments: Map<String, Any?>): ActionExecutionResult {
+        val targetNameOrPackage = arguments["package_name"]?.toString() ?: arguments["target"]?.toString() ?: ""
+        if (targetNameOrPackage.isBlank()) {
+            return ActionExecutionResult.failure("uninstall_application", "Please specify the app package name or name to uninstall.")
+        }
+        val appResolver = ai.jarvis.app.device.intelligence.ApplicationResolutionEngine.getInstance(context)
+        val resolution = appResolver.resolveRequestedApplication(targetNameOrPackage)
+        val packageName = when (resolution) {
+            is ai.jarvis.app.device.intelligence.AppResolutionResult.Resolved -> resolution.app.packageName
+            else -> targetNameOrPackage
+        }
+        try {
+            val intent = android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:$packageName"))
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return ActionExecutionResult.success("uninstall_application", "Triggered system uninstall dialog for $packageName 🌸")
+        } catch (e: Exception) {
+            return ActionExecutionResult.failure("uninstall_application", "Failed to trigger uninstall: ${e.localizedMessage}")
+        }
+    }
         val query = arguments["query"]?.toString()?.lowercase()
         val registry = ai.jarvis.app.device.intelligence.DynamicApplicationRegistry.getInstance(context)
         val allApps = registry.installedApps.value.ifEmpty { registry.refreshRegistry() }
