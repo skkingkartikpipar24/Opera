@@ -87,6 +87,21 @@ object NativeActionRegistry {
                 failureHandling = "Verify camera hardware availability and permission"
             )
         )
+
+        register(
+            NativeActionDefinition(
+                actionId = "native_uninstall_app",
+                displayName = "Uninstall Application",
+                description = "Uninstalls an Android application package via ACTION_DELETE intent.",
+                requiredInputs = listOf("package_name"),
+                requiredPermissions = emptyList(),
+                executionApi = "Intent(Intent.ACTION_DELETE, Uri.parse('package:' + packageName))",
+                riskClassification = "MODERATE",
+                expectedOutput = "Android system uninstall confirmation dialog displayed",
+                verificationMethod = "Intent resolution confirmation",
+                failureHandling = "Report invalid package name to user"
+            )
+        )
     }
 
     fun register(definition: NativeActionDefinition) {
