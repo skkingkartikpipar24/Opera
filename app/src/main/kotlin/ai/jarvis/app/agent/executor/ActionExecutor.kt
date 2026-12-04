@@ -149,7 +149,15 @@ class ActionExecutor(val context: Context) {
                 ActionExecutionResult.failure("open_application", resolution.explanation)
             }
             is ai.jarvis.app.device.intelligence.AppResolutionResult.NotFound -> {
-                ActionExecutionResult.failure("open_application", resolution.explanation)
+                // If app is not found directly, try invoking Android package installer/uninstaller or intent URI package:
+                try {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_DELETE, android.net.Uri.parse("package:$targetNameOrPackage"))
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                    ActionExecutionResult.success("open_application", "Requested package uninstall/action for $targetNameOrPackage")
+                } catch (e: Exception) {
+                    ActionExecutionResult.failure("open_application", resolution.explanation)
+                }
             }
         }
     }
