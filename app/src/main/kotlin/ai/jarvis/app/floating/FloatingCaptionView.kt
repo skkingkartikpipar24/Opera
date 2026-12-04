@@ -65,35 +65,7 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
         // Outer layout parameters
         layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
 
-        // 1. Semi-transparent Obsidian HUD Card
-        containerCard = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            val cardBg = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(14f).toFloat()
-                // Translucent Glass: 55% transparent Obsidian (#8C0B0F19)
-                setColor(Color.parseColor("#990B0F19"))
-                // Fine cyan border
-                setStroke(dp(1f), Color.parseColor("#4D80D8FF"))
-            }
-            background = cardBg
-            val padH = dp(10f)
-            val padV = dp(7f)
-            setPadding(padH, padV, padH, padV)
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-        }
-
-        // 2. Header Row: [CC] Badge + Status Indicator + Status Label
-        headerRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        // Anime Girl Avatar (Pure floating circular anime girl with no background, card, or text box)
+        // Pure floating circular anime girl with no background, card, name, or text box
         val avatarView = ImageView(context).apply {
             val avSize = dp(46f)
             layoutParams = LayoutParams(avSize, avSize)
@@ -121,11 +93,8 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
         }
         addView(avatarView)
 
-        // Hide old card container components so nothing else renders
-        containerCard = LinearLayout(context).apply {
-            layoutParams = LayoutParams(0, 0)
-            visibility = View.GONE
-        }
+        // Initialize dummy views so references don't crash
+        containerCard = LinearLayout(context).apply { visibility = View.GONE }
         headerRow = LinearLayout(context).apply { visibility = View.GONE }
         ccBadge = TextView(context).apply { visibility = View.GONE }
         statusIndicator = View(context).apply { visibility = View.GONE }
@@ -134,20 +103,7 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
         subtitleText = TextView(context).apply { visibility = View.GONE }
         progressTrack = FrameLayout(context).apply { visibility = View.GONE }
         progressFill = View(context).apply { visibility = View.GONE }
-            textSize = 12f
-            maxLines = 4
-            ellipsize = TextUtils.TruncateAt.END
-            setTextColor(Color.parseColor("#F1F5F9"))
-            visibility = View.GONE
-        }
-        containerCard.addView(subtitleText)
-
-        // 4. Real-Time Sleek Progress Bar (visible whenever Opera is running tasks or self-editing)
-        progressTrack = FrameLayout(context).apply {
-            val lp = LinearLayout.LayoutParams(
-                dp(150f),
-                dp(3f)
-            ).apply {
+    }
                 topMargin = dp(5f)
             }
             layoutParams = lp
