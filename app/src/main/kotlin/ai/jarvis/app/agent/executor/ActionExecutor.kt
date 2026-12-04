@@ -114,6 +114,8 @@ class ActionExecutor(val context: Context) {
                 "cloud_write_file" -> executeCloudWriteFile(arguments)
                 "cloud_build_status" -> executeCloudBuildStatus(arguments)
                 "cloud_download_and_install_apk" -> executeCloudDownloadAndInstallApk(arguments)
+                "open_floating_pose_editor" -> executeOpenFloatingPoseEditor()
+                "set_floating_character_pose" -> executeSetFloatingCharacterPose(arguments)
                 else -> ActionExecutionResult.failure(toolName, "Unknown tool executor handler: $toolName")
             }
         } catch (e: Exception) {
@@ -1423,5 +1425,26 @@ class ActionExecutor(val context: Context) {
         val res = ai.jarvis.app.selfmod.GitHubCloudDevClient.getInstance(context).downloadAndLaunchInstaller(wait)
         return if (res.ok) ActionExecutionResult.success("cloud_download_and_install_apk", res.body)
         else ActionExecutionResult.failure("cloud_download_and_install_apk", res.error ?: "Cloud APK download/install failed")
+    }
+
+    private fun executeOpenFloatingPoseEditor(): ActionExecutionResult {
+        ai.jarvis.app.floating.FloatingCharacterManager.getInstance(context).requestOpenPoseStudio()
+        return ActionExecutionResult.success(
+            "open_floating_pose_editor",
+            "Floating Character Pose Studio opened! Upload an image/GIF/video, choose feeling, preview the live trial, and tap SET OK."
+        )
+    }
+
+    private fun executeSetFloatingCharacterPose(arguments: Map<String, Any?>): ActionExecutionResult {
+        val feeling = arguments["feeling"]?.toString()?.takeIf { it.isNotBlank() } ?: "idle"
+        val reset = (arguments["reset"] as? Boolean) ?: (arguments["reset"]?.toString()?.toBooleanStrictOrNull() ?: false)
+        val mgr = ai.jarvis.app.floating.FloatingCharacterManager.getInstance(context)
+        val norm = mgr.normalizeFeeling(feeling)
+        if (reset) {
+            mgr.clearPose(norm)
+            return ActionExecutionResult.success("set_floating_character_pose", "Reset '$norm' pose to default.")
+        }
+        mgr.setActiveFeeling(norm)
+        return ActionExecutionResult.success("set_floating_character_pose", "Floating character feeling switched to '$norm' immediately!")
     }
 }

@@ -328,8 +328,14 @@ fun JarvisApp() {
         currentScreen = when (currentScreen) {
             JarvisScreen.PERMISSION_DETAIL, JarvisScreen.PRIVACY_CONTROLS -> JarvisScreen.PERMISSIONS
             JarvisScreen.PERMISSIONS -> JarvisScreen.SETTINGS
-            JarvisScreen.SETTINGS -> JarvisScreen.CONVERSATION
+            JarvisScreen.SETTINGS, JarvisScreen.FLOATING_POSE_STUDIO -> JarvisScreen.CONVERSATION
             else -> JarvisScreen.CONVERSATION
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        ai.jarvis.app.floating.FloatingCharacterManager.getInstance(context).openPoseStudioSignal.collect {
+            currentScreen = JarvisScreen.FLOATING_POSE_STUDIO
         }
     }
 
@@ -734,6 +740,10 @@ fun JarvisApp() {
 
                 JarvisScreen.PRIVACY_CONTROLS -> PrivacyControlScreen(
                     onBack = { currentScreen = JarvisScreen.PERMISSIONS }
+                )
+
+                JarvisScreen.FLOATING_POSE_STUDIO -> ai.jarvis.app.ui.screens.FloatingPoseStudioScreen(
+                    onNavigateBack = { currentScreen = JarvisScreen.CONVERSATION }
                 )
             }
             activeMiniApp?.let { miniApp ->

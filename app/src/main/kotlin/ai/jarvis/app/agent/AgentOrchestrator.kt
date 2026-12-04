@@ -240,6 +240,15 @@ class AgentOrchestrator(
             }
         }
 
+        val isPoseStudioRequest = (cleanLower.contains("pose") || cleanLower.contains("character") ||
+            cleanLower.contains("floating bar ke saath") || cleanLower.contains("floting bar ke saath") ||
+            cleanLower.contains("feeling") || cleanLower.contains("blink") ||
+            cleanLower.contains("gussa") || cleanLower.contains("naraj") ||
+            cleanLower.contains("happy") || cleanLower.contains("sad") || cleanLower.contains("sorry")) &&
+            (cleanLower.contains("edit") || cleanLower.contains("upload") || cleanLower.contains("pose") ||
+            cleanLower.contains("studio") || cleanLower.contains("set") || cleanLower.contains("change") ||
+            cleanLower.contains("badlo") || cleanLower.contains("kholo") || cleanLower.contains("lagao"))
+
         val ghCloudConfig = ai.jarvis.app.selfmod.GitHubCloudDevClient.getInstance(context).getConfig()
         val hasUiTarget = cleanLower.contains("app") || cleanLower.contains("opera") ||
             cleanLower.contains("suggestion") || cleanLower.contains("chip") ||
@@ -274,12 +283,15 @@ class AgentOrchestrator(
             cleanLower.contains("menu") || cleanLower.contains("feature") ||
             cleanLower.contains("code") || cleanLower.contains("move") ||
             cleanLower.contains("shift"))
-        val isSelfModRequest = hasUiTarget && hasModAction
+        val isSelfModRequest = !isPoseStudioRequest && hasUiTarget && hasModAction
         val isCodeSelfModRequest = isSelfModRequest && !isThemeOnlyRequest
 
         val initialScreenSnippet = buildScreenContextSnippet()
         var currentTurnPrompt = buildString {
             append(userInput)
+            if (isPoseStudioRequest) {
+                append("\n\n[SYSTEM DIRECTIVE - LOCAL FLOATING POSE STUDIO]: The user wants to edit/upload/switch the Floating Character Pose locally (ZERO Cloud Build needed!). If they want to upload/edit a pose ('floating bar ke saath edit karo' / 'pose studio' / 'upload'), call open_floating_pose_editor RIGHT NOW. If they only asked to switch her current feeling (idle/blink/happy/sad/angry/sorry/working/speaking), call set_floating_character_pose(feeling=...).]")
+            }
             if (isSelfModRequest) {
                 if (ghCloudConfig.isReady) {
                     if (isCodeSelfModRequest) {

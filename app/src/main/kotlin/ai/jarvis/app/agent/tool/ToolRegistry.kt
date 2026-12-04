@@ -905,6 +905,26 @@ class ToolRegistry(context: Context) {
                 )
             )
         )
+        register(
+            ToolDefinition(
+                name = "open_floating_pose_editor",
+                description = "Opens the local Floating Character Pose Studio screen where the user can upload Image/GIF/Video poses (with auto black-background removal), select feeling (idle/blink/happy/sad/angry/sorry/working/speaking), preview a live trial, and click SET OK — zero cloud build needed.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1
+            )
+        )
+        register(
+            ToolDefinition(
+                name = "set_floating_character_pose",
+                description = "Instantly switches the active feeling/pose of the Free-Floating AI Character locally (idle, blink, happy, sad, angry, sorry, working, speaking, listening) or resets a pose without needing a cloud build.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("feeling", "string", "Feeling/pose name: idle, blink, happy, sad, angry, sorry, working, speaking, listening"),
+                    ToolParameter("reset", "boolean", "Set true to reset this feeling pose back to default", isRequired = false)
+                )
+            )
+        )
 
         // REGISTER ALIASES FOR COMPATIBILITY
         registerAlias("list_installed_launchable_apps", "list_installed_applications")

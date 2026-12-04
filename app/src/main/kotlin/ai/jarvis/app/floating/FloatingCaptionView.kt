@@ -3,438 +3,537 @@ package ai.jarvis.app.floating
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.Outline
+import android.graphics.ImageDecoder
+import android.graphics.SurfaceTexture
 import android.graphics.Typeface
+import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaPlayer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.TextureView
 import android.view.View
-import android.view.ViewOutlineProvider
-import android.view.animation.LinearInterpolator
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import ai.jarvis.app.R
 import ai.jarvis.app.model.JarvisVoiceState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.File
 
 /**
- * Transparent, Movable Live Closed-Caption (CC) HUD View.
+ * Free-Floating Full-Body AI Character Overlay.
  *
- * Requirements:
- * 1. Replaces large intrusive floating button.
- * 2. Translucent / Transparent obsidian glass styling.
- * 3. Shows live subtitles when user speaks ("me jab kuch bolu to system ke kisi kone me likha hua aana chahiye ese jese cc").
- * 4. Shows live subtitles when AI speaks ("aur jo ai bole vo bhi likha hua aana chahiye").
- * 5. Fully movable / draggable across the screen.
- * 6. Placed in screen corner, compact and non-obstructive.
+ * Zero boxes, zero cards, zero borders, zero circular/rectangular frames.
+ * The character itself IS the interactive floating element:
+ * - Extracted full-body transparent PNG (or custom Image / GIF / Video pose)
+ * - Subtle continuous up-and-down floating animation + floating shadow beneath shoes
+ * - Soft neon-purple ambient glow (switches to emerald-green glow while tasks/watcher run)
+ * - Progressive word-by-word speech near her mouth as she speaks
  */
 class FloatingCaptionView(context: Context) : FrameLayout(context) {
 
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Float) = (v * density).toInt()
+    private fun dpF(v: Float) = v * density
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val viewScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val charManager = FloatingCharacterManager.getInstance(context)
 
-    private val containerCard: LinearLayout
-    private val headerRow: LinearLayout
-    private val ccBadge: TextView
-    private val statusIndicator: View
-    private val statusLabel: TextView
-    private val progressBadge: TextView
-    private val subtitleText: TextView
-    private val progressTrack: FrameLayout
-    private val progressFill: View
+    private val characterContainer: FrameLayout
+    private val glowView: View
+    private val shadowView: View
+    private val characterImageView: ImageView
+    private val characterVideoView: TextureView
+    private val speechText: TextView
 
-    private var customTitle: String = "Opera AI"
-    private var currentAccentColor: Int = Color.parseColor("#00E5FF")
-    private var lastAppliedOpacity: Float = 0.65f
-    private var lastAppliedAccentHex: String = "#00E5FF"
+    private var mediaPlayer: MediaPlayer? = null
+    private var currentVideoPath: String? = null
+    private var currentLoadedKey: String = ""
+
+    private var floatAnimator: ObjectAnimator? = null
+    private var shadowAnimator: ValueAnimator? = null
+    private var glowAnimator: ValueAnimator? = null
     private var isOnlineMonitorActive: Boolean = false
     private var isTaskGreenGlowActive: Boolean = false
+    private var isHoveredOrPressed: Boolean = false
+    private var currentVoiceState: JarvisVoiceState = JarvisVoiceState.IDLE
 
-    private var pulseAnimator: ValueAnimator? = null
-    private var spinAnimator: ObjectAnimator? = null
-    private var onlineGlowAnimator: ValueAnimator? = null
-    private var taskGreenGlowAnimator: ValueAnimator? = null
-    private var autoCollapseRunnable: Runnable? = null
+    private var speechStreamRunnable: Runnable? = null
+    private var autoHideSpeechRunnable: Runnable? = null
+    private var blinkRunnable: Runnable? = null
 
     init {
-        // Outer layout parameters
+        setBackgroundColor(Color.TRANSPARENT)
+        clipChildren = false
+        clipToPadding = false
         layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
 
-        // Pure floating circular anime girl with no background, card, name, or text box
-        val avatarView = ImageView(context).apply {
-            val avSize = dp(46f)
-            layoutParams = LayoutParams(avSize, avSize)
-            scaleType = ImageView.ScaleType.MATRIX
-            setImageResource(ai.jarvis.app.R.drawable.opera_avatar)
-            clipToOutline = true
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setOval(0, 0, view.width, view.height)
-                }
+        val rootRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            setBackgroundColor(Color.TRANSPARENT)
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+        }
+
+        // Character layer: Shadow + Ambient Silhouette Glow + Character Image/GIF/Video
+        val charW = dp(92f)
+        val charH = dp(248f)
+        characterContainer = FrameLayout(context).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(charW, charH + dp(18f))
+        }
+
+        // 1. Subtle floating shadow beneath shoes
+        shadowView = View(context).apply {
+            val sw = dp(62f)
+            val sh = dp(12f)
+            layoutParams = LayoutParams(sw, sh, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(2f)
             }
-            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                val d = drawable ?: return@addOnLayoutChangeListener
-                val vw = v.width.toFloat()
-                val vh = v.height.toFloat()
-                if (vw <= 0f || vh <= 0f || d.intrinsicWidth <= 0 || d.intrinsicHeight <= 0) return@addOnLayoutChangeListener
-                val scale = maxOf(vw / d.intrinsicWidth, vh / d.intrinsicHeight) * 1.45f
-                val tx = (vw - d.intrinsicWidth * scale) / 2f
-                val ty = -(d.intrinsicHeight * scale * 0.05f)
-                imageMatrix = android.graphics.Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(tx, ty)
-                }
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.argb(115, 18, 6, 36), Color.TRANSPARENT)
+            ).apply {
+                shape = GradientDrawable.OVAL
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = dpF(32f)
+                colors = intArrayOf(Color.argb(120, 12, 4, 28), Color.TRANSPARENT)
             }
         }
-        addView(avatarView)
+        characterContainer.addView(shadowView)
 
-        // Initialize dummy views so references don't crash
-        containerCard = LinearLayout(context).apply { visibility = View.GONE }
-        headerRow = LinearLayout(context).apply { visibility = View.GONE }
-        ccBadge = TextView(context).apply { visibility = View.GONE }
-        statusIndicator = View(context).apply { visibility = View.GONE }
-        statusLabel = TextView(context).apply { visibility = View.GONE }
-        progressBadge = TextView(context).apply { visibility = View.GONE }
-        subtitleText = TextView(context).apply { visibility = View.GONE }
-        progressTrack = FrameLayout(context).apply { visibility = View.GONE }
-        progressFill = View(context).apply { visibility = View.GONE }
+        // 2. Soft neon-purple ambient glow directly behind character silhouette (no box/border)
+        glowView = View(context).apply {
+            layoutParams = LayoutParams(charW, charH, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+            background = createRadialGlowDrawable(isGreen = false, alphaPeak = 82)
+        }
+        characterContainer.addView(glowView)
+
+        // 3. Extracted transparent full-body character (or custom Image/GIF)
+        characterImageView = ImageView(context).apply {
+            layoutParams = LayoutParams(charW, charH, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.TRANSPARENT)
+            setImageResource(R.drawable.opera_char_idle)
+        }
+        characterContainer.addView(characterImageView)
+
+        // 4. Optional looping Video pose layer
+        characterVideoView = TextureView(context).apply {
+            layoutParams = LayoutParams(charW, charH, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+            isOpaque = false
+            visibility = View.GONE
+        }
+        characterContainer.addView(characterVideoView)
+
+        rootRow.addView(characterContainer)
+
+        // 5. Progressive streaming speech right beside her mouth/head (container-free text)
+        speechText = TextView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(22f)
+                leftMargin = dp(4f)
+            }
+            maxWidth = dp(185f)
+            textSize = 11.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setShadowLayer(dpF(4f), 0f, dpF(1.5f), Color.argb(235, 8, 4, 18))
+            setBackgroundColor(Color.TRANSPARENT)
+            visibility = View.GONE
+        }
+        rootRow.addView(speechText)
+
+        addView(rootRow)
+
+        setupAnimations()
+        observeCharacterPoses()
+        scheduleNextBlink()
     }
 
+    private fun createRadialGlowDrawable(isGreen: Boolean, alphaPeak: Int): GradientDrawable {
+        val centerColor = if (isGreen) {
+            Color.argb(alphaPeak, 16, 235, 129) // Neon Emerald Green
+        } else {
+            Color.argb(alphaPeak, 168, 85, 247) // Neon Purple
+        }
+        val midColor = if (isGreen) {
+            Color.argb((alphaPeak * 0.42f).toInt(), 16, 185, 129)
+        } else {
+            Color.argb((alphaPeak * 0.42f).toInt(), 124, 58, 237)
+        }
+        return GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            gradientRadius = dpF(88f)
+            colors = intArrayOf(centerColor, midColor, Color.TRANSPARENT)
+        }
+    }
+
+    private fun setupAnimations() {
+        // Subtle continuous up-and-down floating animation
+        floatAnimator = ObjectAnimator.ofFloat(characterImageView, View.TRANSLATION_Y, dpF(-6f), dpF(6f)).apply {
+            duration = 2300L
+            interpolator = AccelerateDecelerateInterpolator()
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { anim ->
+                val ty = anim.animatedValue as Float
+                characterVideoView.translationY = ty
+                glowView.translationY = ty
+                // Shadow subtly shrinks as character floats higher
+                val norm = (ty + dpF(6f)) / dpF(12f) // 0 (top) .. 1 (bottom)
+                val sScale = 0.86f + norm * 0.18f
+                shadowView.scaleX = sScale
+                shadowView.alpha = 0.65f + norm * 0.35f
+            }
+            start()
+        }
+
+        // Soft ambient purple / green glow breathing
+        glowAnimator = ValueAnimator.ofFloat(0.65f, 1.0f).apply {
+            duration = 1600L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { anim ->
+                val v = anim.animatedValue as Float
+                val boost = if (isHoveredOrPressed) 1.32f else 1.0f
+                glowView.alpha = (v * (if (isTaskGreenGlowActive || isOnlineMonitorActive) 0.98f else 0.78f) * boost).coerceAtMost(1f)
+            }
+            start()
+        }
+    }
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER -> setHoverGlow(true)
+            MotionEvent.ACTION_HOVER_EXIT -> setHoverGlow(false)
+        }
+        return super.onHoverEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> setHoverGlow(true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> setHoverGlow(false)
+        }
+        return super.onTouchEvent(event)
+    }
+
+    private fun setHoverGlow(active: Boolean) {
+        if (isHoveredOrPressed == active) return
+        isHoveredOrPressed = active
+        val targetScale = if (active) 1.05f else 1.0f
+        characterContainer.animate().scaleX(targetScale).scaleY(targetScale).setDuration(140L).start()
+        refreshGlowAppearance()
+    }
+
+    private fun refreshGlowAppearance() {
+        val greenActive = isTaskGreenGlowActive || isOnlineMonitorActive
+        val peak = when {
+            greenActive -> 135
+            isHoveredOrPressed -> 125
+            else -> 82
+        }
+        glowView.background = createRadialGlowDrawable(isGreen = greenActive, alphaPeak = peak)
+    }
+
+    private fun observeCharacterPoses() {
+        viewScope.launch {
+            charManager.posesVersion.collect {
+                applyBestPoseForCurrentState()
+            }
+        }
+    }
+
+    private fun resolveTargetFeeling(): String {
+        val active = charManager.activeFeeling.value
+        if (active != "idle") return active
+        return when {
+            isTaskGreenGlowActive -> "working"
+            currentVoiceState == JarvisVoiceState.LISTENING -> "listening"
+            currentVoiceState == JarvisVoiceState.RESPONDING -> "speaking"
+            currentVoiceState == JarvisVoiceState.PROCESSING -> "working"
+            else -> "idle"
+        }
+    }
+
+    private fun applyBestPoseForCurrentState(forceFeeling: String? = null) {
+        val targetFeeling = forceFeeling ?: resolveTargetFeeling()
+        val entry = charManager.getPose(targetFeeling) ?: charManager.getPose("idle")
+        val key = "${entry?.feeling ?: "default"}:${entry?.filePath ?: "builtin"}:${entry?.mediaType}"
+        if (key == currentLoadedKey) return
+        currentLoadedKey = key
+
+        if (entry == null || !File(entry.filePath).exists()) {
+            stopVideo()
+            characterVideoView.visibility = View.GONE
+            characterImageView.visibility = View.VISIBLE
+            characterImageView.setImageResource(R.drawable.opera_char_idle)
+            return
+        }
+
+        when (entry.mediaType) {
+            PoseMediaType.IMAGE -> {
+                stopVideo()
+                characterVideoView.visibility = View.GONE
+                characterImageView.visibility = View.VISIBLE
+                val bmp = BitmapFactory.decodeFile(entry.filePath)
+                if (bmp != null) characterImageView.setImageBitmap(bmp)
+                else characterImageView.setImageResource(R.drawable.opera_char_idle)
+            }
+            PoseMediaType.GIF -> {
+                stopVideo()
+                characterVideoView.visibility = View.GONE
+                characterImageView.visibility = View.VISIBLE
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    try {
+                        val source = ImageDecoder.createSource(File(entry.filePath))
+                        val drawable = ImageDecoder.decodeDrawable(source)
+                        characterImageView.setImageDrawable(drawable)
+                        if (drawable is AnimatedImageDrawable) drawable.start()
+                    } catch (_: Exception) {
+                        val bmp = BitmapFactory.decodeFile(entry.filePath)
+                        if (bmp != null) characterImageView.setImageBitmap(bmp)
+                    }
+                } else {
+                    val bmp = BitmapFactory.decodeFile(entry.filePath)
+                    if (bmp != null) characterImageView.setImageBitmap(bmp)
+                }
+            }
+            PoseMediaType.VIDEO -> {
+                characterImageView.visibility = View.GONE
+                characterVideoView.visibility = View.VISIBLE
+                playLoopingVideo(entry.filePath)
+            }
+        }
+    }
+
+    private fun playLoopingVideo(path: String) {
+        if (currentVideoPath == path && mediaPlayer?.isPlaying == true) return
+        stopVideo()
+        currentVideoPath = path
+        if (characterVideoView.isAvailable && characterVideoView.surfaceTexture != null) {
+            startMediaPlayerOnSurface(Surface(characterVideoView.surfaceTexture), path)
+        } else {
+            characterVideoView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                    startMediaPlayerOnSurface(Surface(st), path)
+                }
+                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
+                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                    stopVideo()
+                    return true
+                }
+                override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+            }
+        }
+    }
+
+    private fun startMediaPlayerOnSurface(surface: Surface, path: String) {
+        try {
+            mediaPlayer = MediaPlayer().apply {
+                setDataSource(path)
+                setSurface(surface)
+                isLooping = true
+                setVolume(0f, 0f)
+                setOnPreparedListener { it.start() }
+                prepareAsync()
+            }
+        } catch (_: Exception) {
+            stopVideo()
+            characterVideoView.visibility = View.GONE
+            characterImageView.visibility = View.VISIBLE
+            characterImageView.setImageResource(R.drawable.opera_char_idle)
+        }
+    }
+
+    private fun stopVideo() {
+        currentVideoPath = null
+        try {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        } catch (_: Exception) {}
+        mediaPlayer = null
+    }
+
+    private fun scheduleNextBlink() {
+        blinkRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            val isIdle = currentVoiceState == JarvisVoiceState.IDLE && !isTaskGreenGlowActive
+            val blinkPose = charManager.getPose("blink")
+            if (isIdle && blinkPose != null && charManager.activeFeeling.value == "idle") {
+                applyBestPoseForCurrentState(forceFeeling = "blink")
+                mainHandler.postDelayed({
+                    applyBestPoseForCurrentState(forceFeeling = "idle")
+                    scheduleNextBlink()
+                }, 170L)
+            } else {
+                scheduleNextBlink()
+            }
+        }
+        blinkRunnable = r
+        mainHandler.postDelayed(r, 4200L)
+    }
 
     /**
-     * Dynamically updates the transparent box styling from Settings:
-     * Opacity (transparency) and Accent Color Glow.
+     * Progressive word-by-word speech text right beside her mouth.
      */
-    fun applyCustomDesign(opacity: Float = 0.65f, colorTheme: String = "Cyan Glow") {
-        val accentHex = when (colorTheme) {
-            "Emerald Green" -> "#10B981"
-            "Neon Violet" -> "#A855F7"
-            "Rose Gold" -> "#EC4899"
-            "Obsidian Dark" -> "#64748B"
-            else -> "#00E5FF"
+    private fun streamSpeechNearMouth(fullText: String, color: Int, isAssistant: Boolean) {
+        speechStreamRunnable?.let { mainHandler.removeCallbacks(it) }
+        autoHideSpeechRunnable?.let { mainHandler.removeCallbacks(it) }
+
+        val words = fullText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) {
+            speechText.visibility = View.GONE
+            return
         }
-        applyRawColors(opacity, accentHex)
+
+        speechText.setTextColor(color)
+        speechText.visibility = View.VISIBLE
+
+        if (!isAssistant || words.size <= 3) {
+            speechText.text = words.joinToString(" ")
+            scheduleHideSpeech(3800L)
+            return
+        }
+
+        var idx = 0
+        val step = object : Runnable {
+            override fun run() {
+                idx = (idx + 2).coerceAtMost(words.size)
+                val windowStart = (idx - 10).coerceAtLeast(0)
+                speechText.text = words.subList(windowStart, idx).joinToString(" ")
+                if (idx < words.size) {
+                    mainHandler.postDelayed(this, 115L)
+                } else {
+                    scheduleHideSpeech(3500L)
+                }
+            }
+        }
+        speechStreamRunnable = step
+        mainHandler.post(step)
     }
 
-    fun applyLiveUiConfig(config: ai.jarvis.app.selfmod.LiveUiConfig) {
-        val profile = try { ai.jarvis.app.data.profile.UserProfileManager(context).getProfile() } catch (_: Exception) { null }
-        val opacity = if (config.floatingOpacity in 0.15f..0.95f) config.floatingOpacity else (profile?.transparentBoxOpacity ?: 0.65f)
-        val hex = config.floatingAccentHex.ifBlank { config.accentColorHex }
-        customTitle = if (config.appTitle.isNotBlank()) "${config.appTitle} AI" else "Opera AI"
-        if (hex.isNotBlank()) {
-            applyRawColors(opacity, hex)
-        } else {
-            applyCustomDesign(opacity, profile?.transparentBoxColor ?: "Cyan Glow")
+    private fun scheduleHideSpeech(delayMs: Long) {
+        autoHideSpeechRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            speechText.visibility = View.GONE
+            speechText.text = ""
         }
+        autoHideSpeechRunnable = r
+        mainHandler.postDelayed(r, delayMs)
     }
 
-    private fun applyRawColors(opacity: Float, accentHexInput: String) {
-        lastAppliedOpacity = opacity
-        lastAppliedAccentHex = accentHexInput
+    fun applyLiveUiConfig(cfg: ai.jarvis.app.selfmod.LiveUiConfig) {
         post {
-            try {
-                val normalized = if (accentHexInput.startsWith("#")) accentHexInput else "#$accentHexInput"
-                val parsedAccent = Color.parseColor(normalized)
-                currentAccentColor = parsedAccent
-                val r = Color.red(parsedAccent)
-                val g = Color.green(parsedAccent)
-                val b = Color.blue(parsedAccent)
-
-                val alphaInt = (opacity.coerceIn(0.15f, 0.95f) * 255).toInt()
-                val cardBg = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(14f).toFloat()
-                    setColor(Color.argb(alphaInt, 11, 15, 25))
-                    setStroke(dp(1.2f), Color.argb(90, r, g, b))
-                }
-                containerCard.background = cardBg
-                ccBadge.setTextColor(parsedAccent)
-                val badgeBg = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(5f).toFloat()
-                    setColor(Color.argb(38, r, g, b))
-                    setStroke(dp(1f), Color.argb(102, r, g, b))
-                }
-                ccBadge.background = badgeBg
-                progressBadge.setTextColor(parsedAccent)
-                (progressFill.background as? GradientDrawable)?.setColor(parsedAccent)
-                if (progressBadge.visibility != View.VISIBLE && statusLabel.text.toString().endsWith("AI")) {
-                    statusLabel.text = customTitle
-                }
-            } catch (_: Exception) {}
+            applyBestPoseForCurrentState()
         }
+    }
+
+    fun applyCustomDesign(opacity: Float = 0.65f, colorTheme: String = "Purple Glow") {
+        post { refreshGlowAppearance() }
     }
 
     fun updateProgress(percent: Int?, label: String = "") {
         post {
             if (percent == null) {
-                progressBadge.visibility = View.GONE
-                progressTrack.visibility = View.GONE
-                if (isOnlineMonitorActive) {
-                    applyOnlineGlowVisual()
-                } else {
-                    stopTaskGreenGlow()
+                if (isTaskGreenGlowActive) {
+                    isTaskGreenGlowActive = false
+                    refreshGlowAppearance()
+                    applyBestPoseForCurrentState()
                 }
                 return@post
             }
-            cancelAutoCollapse()
             val clamped = percent.coerceIn(0, 100)
-            progressBadge.text = "$clamped%"
-            progressBadge.setTextColor(if (clamped >= 100) Color.parseColor("#10B981") else currentAccentColor)
-            progressBadge.visibility = View.VISIBLE
-            progressTrack.visibility = View.VISIBLE
-
-            val fillLp = progressFill.layoutParams
-            fillLp.width = ((dp(150f) * clamped) / 100f).toInt().coerceAtLeast(dp(4f))
-            progressFill.layoutParams = fillLp
-            (progressFill.background as? GradientDrawable)?.setColor(
-                if (clamped >= 100) Color.parseColor("#10B981") else currentAccentColor
-            )
-
-            if (label.isNotBlank()) {
-                subtitleText.visibility = View.VISIBLE
-                subtitleText.text = label
-                subtitleText.setTextColor(Color.parseColor("#E2E8F0"))
-            }
-
             if (clamped < 100) {
-                pulseAnimator?.cancel()
-                statusIndicator.alpha = 1.0f
-                (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#10EB81"))
-                (progressFill.background as? GradientDrawable)?.setColor(Color.parseColor("#10EB81"))
-                progressBadge.setTextColor(Color.parseColor("#34D399"))
-                if (spinAnimator?.isRunning != true) spinAnimator?.start()
-                statusLabel.text = "Working"
-                statusLabel.setTextColor(Color.parseColor("#34D399"))
-                startTaskGreenGlow()
+                if (!isTaskGreenGlowActive) {
+                    isTaskGreenGlowActive = true
+                    refreshGlowAppearance()
+                    applyBestPoseForCurrentState()
+                }
+                if (label.isNotBlank()) {
+                    speechText.setTextColor(Color.parseColor("#A7F3D0"))
+                    speechText.text = "$label ($clamped%)"
+                    speechText.visibility = View.VISIBLE
+                }
             } else {
-                spinAnimator?.cancel()
-                (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#10B981"))
-                statusLabel.text = "Done"
-                statusLabel.setTextColor(Color.parseColor("#10B981"))
-                if (!isOnlineMonitorActive) {
-                    stopTaskGreenGlow()
-                }
-                scheduleAutoCollapse(delayMs = 2500L)
+                isTaskGreenGlowActive = false
+                refreshGlowAppearance()
+                applyBestPoseForCurrentState()
+                scheduleHideSpeech(1800L)
             }
         }
-    }
-
-    private fun setupAnimators() {
-        pulseAnimator = ValueAnimator.ofFloat(0.4f, 1.0f).apply {
-            duration = 600L
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { anim ->
-                val v = anim.animatedValue as Float
-                statusIndicator.alpha = v
-            }
-        }
-
-        spinAnimator = ObjectAnimator.ofFloat(statusIndicator, View.ROTATION, 0f, 360f).apply {
-            duration = 800L
-            interpolator = LinearInterpolator()
-            repeatCount = ValueAnimator.INFINITE
-        }
-
-        onlineGlowAnimator = ValueAnimator.ofFloat(0.25f, 1.0f).apply {
-            duration = 900L
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { anim ->
-                val v = anim.animatedValue as Float
-                statusIndicator.alpha = v
-                val dotScale = 0.90f + v * 0.45f
-                statusIndicator.scaleX = dotScale
-                statusIndicator.scaleY = dotScale
-                containerCard.alpha = 0.85f + v * 0.15f
-            }
-        }
-
-        taskGreenGlowAnimator = ValueAnimator.ofFloat(0.0f, 1.0f).apply {
-            duration = 850L
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { anim ->
-                val v = anim.animatedValue as Float
-                val bgAlpha = (lastAppliedOpacity.coerceIn(0.35f, 0.95f) * 255).toInt()
-                val cardBg = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(14f).toFloat()
-                    setColor(Color.argb(bgAlpha, 8, (22 + (v * 30)).toInt(), (18 + (v * 18)).toInt()))
-                    setStroke(dp(1.8f + v * 0.9f), Color.argb((150 + (v * 105)).toInt(), 16, 235, 129))
-                }
-                containerCard.background = cardBg
-                containerCard.elevation = dp(6f + v * 8f).toFloat()
-            }
-        }
-    }
-
-    private fun startTaskGreenGlow() {
-        isTaskGreenGlowActive = true
-        if (taskGreenGlowAnimator?.isRunning != true) {
-            taskGreenGlowAnimator?.start()
-        }
-    }
-
-    private fun stopTaskGreenGlow() {
-        if (!isTaskGreenGlowActive) return
-        isTaskGreenGlowActive = false
-        taskGreenGlowAnimator?.cancel()
-        containerCard.elevation = dp(4f).toFloat()
-        applyRawColors(lastAppliedOpacity, lastAppliedAccentHex)
     }
 
     fun setMonitorOnline(online: Boolean, summary: String = "") {
         post {
             isOnlineMonitorActive = online
-            if (online) {
-                if (progressBadge.visibility != View.VISIBLE) {
-                    applyOnlineGlowVisual(summary)
-                }
-            } else {
-                onlineGlowAnimator?.cancel()
-                statusIndicator.scaleX = 1f
-                statusIndicator.scaleY = 1f
-                containerCard.alpha = 1f
-                if (progressBadge.visibility != View.VISIBLE) {
-                    stopTaskGreenGlow()
-                    setVoiceState(JarvisVoiceState.IDLE)
-                }
+            refreshGlowAppearance()
+            if (online && summary.isNotBlank()) {
+                speechText.setTextColor(Color.parseColor("#6EE7B7"))
+                speechText.text = summary
+                speechText.visibility = View.VISIBLE
+            } else if (!online && !isTaskGreenGlowActive) {
+                scheduleHideSpeech(1200L)
             }
         }
     }
 
-    private fun applyOnlineGlowVisual(summary: String = "") {
-        spinAnimator?.cancel()
-        pulseAnimator?.cancel()
-        statusIndicator.visibility = View.VISIBLE
-        (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#10B981"))
-        if (onlineGlowAnimator?.isRunning != true) onlineGlowAnimator?.start()
-        startTaskGreenGlow()
-        statusLabel.text = "Online"
-        statusLabel.setTextColor(Color.parseColor("#34D399"))
-        if (summary.isNotBlank() && subtitleText.visibility != View.VISIBLE) {
-            subtitleText.visibility = View.VISIBLE
-            subtitleText.text = summary
-            subtitleText.setTextColor(Color.parseColor("#A7F3D0"))
-        }
-    }
-
-    /**
-     * Updates subtitle text when user is speaking.
-     */
     fun showUserSpeech(text: String) {
         post {
-            cancelAutoCollapse()
-            setVoiceState(JarvisVoiceState.LISTENING)
-            statusLabel.text = "You"
-            statusLabel.setTextColor(Color.parseColor("#38BDF8"))
-            subtitleText.visibility = View.VISIBLE
-            subtitleText.setTextColor(Color.parseColor("#F8FAFC"))
-            subtitleText.text = text
-            scheduleAutoCollapse(delayMs = 6000L)
-        }
-    }
-
-    /**
-     * Updates subtitle text when AI assistant is speaking.
-     */
-    fun showAssistantSpeech(text: String) {
-        post {
-            cancelAutoCollapse()
-            setVoiceState(JarvisVoiceState.RESPONDING)
-            statusLabel.text = "Opera"
-            statusLabel.setTextColor(Color.parseColor("#F472B6"))
-            subtitleText.visibility = View.VISIBLE
-            subtitleText.setTextColor(Color.parseColor("#FFF1B8"))
-            subtitleText.text = text
-            scheduleAutoCollapse(delayMs = 7000L)
-        }
-    }
-
-    /**
-     * Updates indicator and animations based on voice state.
-     */
-    fun setVoiceState(state: JarvisVoiceState) {
-        post {
-            when (state) {
-                JarvisVoiceState.LISTENING -> {
-                    spinAnimator?.cancel()
-                    statusIndicator.visibility = View.VISIBLE
-                    (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#00E5FF"))
-                    if (pulseAnimator?.isRunning != true) pulseAnimator?.start()
-                    statusLabel.text = "Listening..."
-                    statusLabel.setTextColor(Color.parseColor("#38BDF8"))
-                }
-                JarvisVoiceState.PROCESSING -> {
-                    pulseAnimator?.cancel()
-                    statusIndicator.alpha = 1.0f
-                    (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#F59E0B"))
-                    statusIndicator.visibility = View.VISIBLE
-                    if (spinAnimator?.isRunning != true) spinAnimator?.start()
-                    statusLabel.text = "Thinking..."
-                    statusLabel.setTextColor(Color.parseColor("#FCD34D"))
-                }
-                JarvisVoiceState.RESPONDING -> {
-                    spinAnimator?.cancel()
-                    pulseAnimator?.cancel()
-                    statusIndicator.alpha = 1.0f
-                    (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#EC4899"))
-                    statusIndicator.visibility = View.VISIBLE
-                    statusLabel.text = "Speaking..."
-                    statusLabel.setTextColor(Color.parseColor("#F472B6"))
-                }
-                JarvisVoiceState.IDLE -> {
-                    spinAnimator?.cancel()
-                    pulseAnimator?.cancel()
-                    if (isOnlineMonitorActive && progressBadge.visibility != View.VISIBLE) {
-                        applyOnlineGlowVisual()
-                    } else {
-                        onlineGlowAnimator?.cancel()
-                        statusIndicator.scaleX = 1f
-                        statusIndicator.scaleY = 1f
-                        containerCard.alpha = 1f
-                        statusIndicator.alpha = 0.5f
-                        (statusIndicator.background as? GradientDrawable)?.setColor(Color.parseColor("#64748B"))
-                        statusIndicator.visibility = View.VISIBLE
-                        if (progressBadge.visibility != View.VISIBLE) {
-                            statusLabel.text = customTitle
-                            statusLabel.setTextColor(Color.parseColor("#94A3B8"))
-                        }
-                    }
-                }
+            if (text.isNotBlank()) {
+                streamSpeechNearMouth(text, Color.parseColor("#DDD6FE"), isAssistant = false)
             }
         }
     }
 
-    private fun scheduleAutoCollapse(delayMs: Long) {
-        cancelAutoCollapse()
-        autoCollapseRunnable = Runnable {
-            subtitleText.visibility = View.GONE
-            progressBadge.visibility = View.GONE
-            progressTrack.visibility = View.GONE
-            setVoiceState(JarvisVoiceState.IDLE)
+    fun showAssistantSpeech(text: String) {
+        post {
+            if (text.isNotBlank()) {
+                streamSpeechNearMouth(text, Color.WHITE, isAssistant = true)
+            }
         }
-        mainHandler.postDelayed(autoCollapseRunnable!!, delayMs)
     }
 
-    private fun cancelAutoCollapse() {
-        autoCollapseRunnable?.let { mainHandler.removeCallbacks(it) }
-        autoCollapseRunnable = null
+    fun setVoiceState(state: JarvisVoiceState) {
+        post {
+            currentVoiceState = state
+            applyBestPoseForCurrentState()
+            refreshGlowAppearance()
+        }
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        cancelAutoCollapse()
-        pulseAnimator?.cancel()
-        spinAnimator?.cancel()
-        onlineGlowAnimator?.cancel()
-        taskGreenGlowAnimator?.cancel()
+        floatAnimator?.cancel()
+        shadowAnimator?.cancel()
+        glowAnimator?.cancel()
+        speechStreamRunnable?.let { mainHandler.removeCallbacks(it) }
+        autoHideSpeechRunnable?.let { mainHandler.removeCallbacks(it) }
+        blinkRunnable?.let { mainHandler.removeCallbacks(it) }
+        stopVideo()
+        viewScope.cancel()
     }
 }
