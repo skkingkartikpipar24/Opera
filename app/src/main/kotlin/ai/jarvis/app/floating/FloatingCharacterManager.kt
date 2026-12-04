@@ -232,7 +232,7 @@ class FloatingCharacterManager private constructor(private val context: Context)
         val pixels = IntArray(w * h)
         src.getPixels(pixels, 0, w, 0, 0, w, h)
 
-        // Sample 4 corners to detect solid/dark background color
+        // Sample 4 corners to detect background color (black, dark purple, gray, white, etc.)
         val corners = intArrayOf(pixels[0], pixels[w - 1], pixels[(h - 1) * w], pixels[h * w - 1])
         var bgR = 0
         var bgG = 0
@@ -251,7 +251,17 @@ class FloatingCharacterManager private constructor(private val context: Context)
             bgG /= cornerCount
             bgB /= cornerCount
         }
-        val cornersAreUniformDark = maxOf(bgR, bgG, bgB) <= 45
+        var maxCornerDistSq = 0
+        for (c in corners) {
+            if (Color.alpha(c) >= 16) {
+                val dr = Color.red(c) - bgR
+                val dg = Color.green(c) - bgG
+                val db = Color.blue(c) - bgB
+                val dSq = dr * dr + dg * dg + db * db
+                if (dSq > maxCornerDistSq) maxCornerDistSq = dSq
+            }
+        }
+        val cornersAreUniform = cornerCount == 0 || maxCornerDistSq <= 55 * 55
 
         val visited = BooleanArray(w * h)
         val isBg = BooleanArray(w * h)
@@ -266,12 +276,12 @@ class FloatingCharacterManager private constructor(private val context: Context)
             val g = Color.green(pixel)
             val b = Color.blue(pixel)
             val maxC = maxOf(r, g, b)
-            if (maxC <= 22) return true
-            if (cornersAreUniformDark) {
+            if (maxC <= 26) return true
+            if (cornersAreUniform) {
                 val dr = r - bgR
                 val dg = g - bgG
                 val db = b - bgB
-                if (dr * dr + dg * dg + db * db <= 24 * 24) return true
+                if (dr * dr + dg * dg + db * db <= 36 * 36) return true
             }
             return false
         }

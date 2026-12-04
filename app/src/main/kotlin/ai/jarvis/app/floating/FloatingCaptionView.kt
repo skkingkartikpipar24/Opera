@@ -144,26 +144,28 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
         }
         characterContainer.addView(characterVideoView)
 
-        rootRow.addView(characterContainer)
-
-        // 5. Progressive streaming speech right beside her mouth/head (container-free text)
+        // 5. Progressive streaming speech right beside her mouth/head on the LEFT (fixed width + INVISIBLE when silent so avatar NEVER moves!)
         speechText = TextView(context).apply {
+            val speechW = dp(170f)
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                speechW,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = dp(22f)
-                leftMargin = dp(4f)
+                topMargin = dp(20f)
+                rightMargin = dp(4f)
             }
-            maxWidth = dp(185f)
+            gravity = Gravity.END
             textSize = 11.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             setTextColor(Color.WHITE)
             setShadowLayer(dpF(4f), 0f, dpF(1.5f), Color.argb(235, 8, 4, 18))
             setBackgroundColor(Color.TRANSPARENT)
-            visibility = View.GONE
+            isClickable = false
+            isFocusable = false
+            visibility = View.INVISIBLE
         }
         rootRow.addView(speechText)
+        rootRow.addView(characterContainer)
 
         addView(rootRow)
 
@@ -438,7 +440,7 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
 
         val words = fullText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) {
-            speechText.visibility = View.GONE
+            speechText.visibility = View.INVISIBLE
             return
         }
 
@@ -471,7 +473,7 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
     private fun scheduleHideSpeech(delayMs: Long) {
         autoHideSpeechRunnable?.let { mainHandler.removeCallbacks(it) }
         val r = Runnable {
-            speechText.visibility = View.GONE
+            speechText.visibility = View.INVISIBLE
             speechText.text = ""
         }
         autoHideSpeechRunnable = r

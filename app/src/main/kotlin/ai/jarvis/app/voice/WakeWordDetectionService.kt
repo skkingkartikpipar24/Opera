@@ -195,18 +195,23 @@ class WakeWordDetectionService : Service() {
         val words = clean.split(Regex("[\\s,.:;!?]+"))
         val triggers = setOf(
             "opera", "oprah", "apra", "apera", "upera", "ubra", "oopra", "copera", "popera", "sopra",
-            "ओपेरा", "ओपरा", "ऑपेरा", "उपरा", "अपेरा", "ओपर्‍हा"
+            "upara", "aura", "ओपेरा", "ओपरा", "ऑपेरा", "उपरा", "अपेरा", "ओपर्‍हा"
         )
         if (words.any { triggers.contains(it) }) return true
         return clean.contains("opera") ||
                clean.contains("oprah") ||
+               clean.contains("o para") ||
+               clean.contains("oh para") ||
+               clean.contains("wake up") ||
+               clean.contains("uth jao") ||
+               clean.contains("jaag jao") ||
                clean.contains("ओपेरा") ||
                clean.contains("ओपरा") ||
                clean.contains("ऑपेरा")
     }
 
     fun stripOperaWakeTrigger(text: String): String {
-        val regex = Regex("(?i)^(suno\\s+opera|suno\\s+oprah|hey\\s+opera|hey\\s+oprah|hello\\s+opera|hi\\s+opera|sun\\s+opera|sunie\\s+opera|opera|oprah|सुनो\\s+ओपेरा|सुनो\\s+ओपरा|हे\\s+ओपेरा|हाय\\s+ओपेरा|ओपेरा|ओपरा|ऑपेरा)[,\\s:]*", RegexOption.IGNORE_CASE)
+        val regex = Regex("(?i)^(wake\\s+up\\s+opera|uth\\s+jao\\s+opera|jaag\\s+jao\\s+opera|utho\\s+opera|ok\\s+opera|suno\\s+opera|suno\\s+oprah|hey\\s+opera|hey\\s+oprah|hello\\s+opera|hi\\s+opera|sun\\s+opera|sunie\\s+opera|opera\\s+utho|opera\\s+jaago|opera|oprah|सुनो\\s+ओपेरा|सुनो\\s+ओपरा|हे\\s+ओपेरा|हाय\\s+ओपेरा|ओपेरा\\s+उठो|जाग\\s+जाओ\\s+ओपेरा|ओपेरा|ओपरा|ऑपेरा)[,\\s:]*", RegexOption.IGNORE_CASE)
         var result = text.replace(regex, "").trim()
         if (result.startsWith("opera", ignoreCase = true) || result.startsWith("oprah", ignoreCase = true)) {
             result = result.replaceFirst(Regex("(?i)^op(era|rah)[,\\s:]*"), "").trim()
