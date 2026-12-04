@@ -151,7 +151,7 @@ class FloatingCharacterManager private constructor(private val context: Context)
         }
 
         val prefix = if (commitImmediately) norm else "trial_$norm"
-        val destFile = File(posesDir, "${prefix}.$ext")
+        val destFile = File(posesDir, "${prefix}_${System.currentTimeMillis()}.$ext")
 
         try {
             if (mediaType == PoseMediaType.IMAGE) {
