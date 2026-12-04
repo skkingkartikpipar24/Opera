@@ -285,16 +285,17 @@ fun ConversationScreen(
                         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                     )
 
+                    val context = LocalContext.current
                     val savedChats = remember {
-                        emptyList<String>()
+                        val db = ai.jarvis.app.db.AppDatabase.getDatabase(context)
+                        db.chatDao().getAllSessions().map { it.title }.take(20)
                     }
 
-                    val recentItems = listOf(
-                        "Real Chat History & Menu Feature",
-                        "Video Editor Script Assistant",
-                        "Python Automation Pipeline",
-                        "UI Design System & Themes"
-                    )
+                    val displayItems = if (savedChats.isEmpty()) {
+                        listOf("New conversation")
+                    } else {
+                        savedChats
+                    }
 
                     LazyColumn(
                         modifier = Modifier
@@ -302,7 +303,7 @@ fun ConversationScreen(
                             .fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        items(recentItems) { title ->
+                        items(displayItems) { title ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
