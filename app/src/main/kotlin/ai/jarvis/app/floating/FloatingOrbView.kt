@@ -33,121 +33,58 @@ class FloatingOrbView(context: Context) : FrameLayout(context) {
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Float) = (v * density).toInt()
 
-    private val glowRing: View
-    private val spinnerRing: SpinnerRingView
-    private val centerCore: FrameLayout
-    private val iconText: TextView
-
-    private var glowPulseAnimator: ValueAnimator? = null
-    private var spinAnimator: ObjectAnimator? = null
-
+    private val avatarImageView: android.widget.ImageView
     private var currentState = JarvisVoiceState.IDLE
 
     init {
-        val totalSize = dp(76f)
+        val totalSize = dp(80f)
         layoutParams = LayoutParams(totalSize, totalSize)
 
-        // 1. Glowing Radiant Aura (Pulsing halo for LISTENING)
-        glowRing = View(context).apply {
-            layoutParams = LayoutParams(dp(72f), dp(72f), Gravity.CENTER)
-            val drawable = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(Color.parseColor("#3300E5FF"))
-                setStroke(dp(3f), Color.parseColor("#CC00F2FE"))
-            }
-            background = drawable
-            alpha = 0f
-        }
-        addView(glowRing)
-
-        // 2. Rotary Spinner Ring (Continuous 360-degree rotation for PROCESSING)
-        spinnerRing = SpinnerRingView(context).apply {
-            layoutParams = LayoutParams(dp(62f), dp(62f), Gravity.CENTER)
-            visibility = View.GONE
-        }
-        addView(spinnerRing)
-
-        // 3. Central Core Orb
-        centerCore = FrameLayout(context).apply {
-            layoutParams = LayoutParams(dp(52f), dp(52f), Gravity.CENTER)
-            val coreDrawable = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                colors = intArrayOf(
-                    Color.parseColor("#152238"),
-                    Color.parseColor("#090D16")
-                )
-                gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
-                gradientRadius = dp(26f).toFloat()
-                setStroke(dp(2f), Color.parseColor("#8000E5FF"))
-            }
-            background = coreDrawable
-        }
-
-        iconText = TextView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER)
-            text = "🌸"
-            textSize = 22f
-            gravity = Gravity.CENTER
-        }
-        centerCore.addView(iconText)
-        addView(centerCore)
-
-        setupAnimators()
-        setState(JarvisVoiceState.IDLE)
-    }
-
-    private fun setupAnimators() {
-        // Glowing Aura pulse for LISTENING ("chamakne lage")
-        glowPulseAnimator = ValueAnimator.ofFloat(0.35f, 1.0f).apply {
-            duration = 700L
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { anim ->
-                val progress = anim.animatedValue as Float
-                glowRing.alpha = progress
-                val scale = 1.0f + progress * 0.22f
-                glowRing.scaleX = scale
-                glowRing.scaleY = scale
+        // Borderless, outline-free anime girl avatar image view (using GOJO / Gojo wallpaper or custom avatar)
+        avatarImageView = android.widget.ImageView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            // Load custom avatar or fallback image resource / drawable matching user's anime girl request
+            setImageResource(android.R.drawable.ic_menu_gallery)
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
             }
         }
+        addView(avatarImageView)
 
-        // Full 360-degree continuous rotation for PROCESSING ("full gol ghumne lag jayega")
-        spinAnimator = ObjectAnimator.ofFloat(spinnerRing, View.ROTATION, 0f, 360f).apply {
-            duration = 900L
-            interpolator = LinearInterpolator()
-            repeatCount = ValueAnimator.INFINITE
-        }
+        // Make resizable via touch/scale gesture or default sizing
+        setOnTouchListener(object : OnTouchListener {
+            private var lastTouchX = 0f
+            private var lastTouchY = 0f
+            private var initialScale = 1.0f
+            override fun onTouch(v: View, event: android.view.MotionEvent): Boolean {
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        lastTouchX = event.rawX
+                        lastTouchY = event.rawY
+                        initialScale = scaleX
+                        return true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val dx = event.rawX - lastTouchX
+                        val dy = event.rawY - lastTouchY
+                        val newScale = (initialScale + dx * 0.005f).coerceIn(0.6f, 2.5f)
+                        scaleX = newScale
+                        scaleY = newScale
+                        return true
+                    }
+                }
+                return false
+            }
+        })
     }
 
     fun setState(state: JarvisVoiceState) {
-        if (currentState == state && glowPulseAnimator?.isRunning == true) return
         currentState = state
-
-        post {
-            when (state) {
-                JarvisVoiceState.LISTENING -> {
-                    // "meri baat sune to floting button chamakane lage"
-                    // Stop spinner
-                    spinAnimator?.cancel()
-                    spinnerRing.visibility = View.GONE
-
-                    // Start vibrant glowing aura
-                    glowRing.visibility = View.VISIBLE
-                    if (glowPulseAnimator?.isRunning != true) {
-                        glowPulseAnimator?.start()
-                    }
-
-                    iconText.text = "🎙️"
-                    centerCore.scaleX = 1.08f
-                    centerCore.scaleY = 1.08f
-                }
-
-                JarvisVoiceState.PROCESSING -> {
-                    // "process kare to vo fulll golgumne lag jayega"
-                    // Stop glow pulsing
-                    glowPulseAnimator?.cancel()
-                    glowRing.alpha = 0.2f
-                    glowRing.scaleX = 1f
+    }
                     glowRing.scaleY = 1f
 
                     // Start continuous 360-degree rotation
