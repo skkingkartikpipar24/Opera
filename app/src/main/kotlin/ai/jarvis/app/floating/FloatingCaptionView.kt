@@ -4,6 +4,7 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -11,8 +12,10 @@ import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import ai.jarvis.app.model.JarvisVoiceState
@@ -89,6 +92,23 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
+
+        // Anime Girl Avatar (Borderless circular avatar on the floating bar)
+        val avatarView = ImageView(context).apply {
+            val avSize = dp(24f)
+            layoutParams = LinearLayout.LayoutParams(avSize, avSize).apply {
+                rightMargin = dp(6f)
+            }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageResource(ai.jarvis.app.R.drawable.opera_avatar)
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+        }
+        headerRow.addView(avatarView)
 
         // Sleek CC Pill Badge
         ccBadge = TextView(context).apply {
