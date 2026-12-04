@@ -299,7 +299,7 @@ fun ConversationScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-W                            .fillMaxWidth()
+                            .fillMaxWidth()
                             .verticalScroll(androidx.compose.foundation.rememberScrollState())
                     ) {
                         recentItems.forEach { title ->
