@@ -1231,7 +1231,7 @@ fun ExactComposerBar(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Add,
+                imageVector = Icons.Outlined.Add,
                 contentDescription = "Add Media",
                 tint = accentCol,
                 modifier = Modifier.size(24.dp)
