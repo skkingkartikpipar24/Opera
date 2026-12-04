@@ -1220,7 +1220,26 @@ fun ExactComposerBar(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-// Floating composer plus button removed per user request
+        // Single '+' Icon for ALL Media Upload Options
+        Box(
+            modifier = Modifier
+                .padding(bottom = 2.dp)
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(if (isMediaMenuVisible) accentCol.copy(alpha = 0.2f) else composerBg)
+                .border(1.dp, if (isMediaMenuVisible) accentCol else lineCol, CircleShape)
+                .clickable { onToggleMediaMenu() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Add,
+                contentDescription = "Upload Media",
+                tint = if (isMediaMenuVisible) accentCol else textCol,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
 
         // Center Rounded Pill Input Container that auto-expands with prompt size!
         Column(
