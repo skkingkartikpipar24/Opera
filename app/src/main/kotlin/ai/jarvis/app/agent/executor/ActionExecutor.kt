@@ -183,7 +183,7 @@ class ActionExecutor(val context: Context) {
             return ActionExecutionResult.failure("uninstall_application", "Failed to trigger uninstall: ${e.localizedMessage}")
         }
     }
-        val query = arguments["query"]?.toString()?.lowercase()
+    private fun executeListApplications(arguments: Map<String, Any?>): ActionExecutionResult {
         val registry = ai.jarvis.app.device.intelligence.DynamicApplicationRegistry.getInstance(context)
         val allApps = registry.installedApps.value.ifEmpty { registry.refreshRegistry() }
 
