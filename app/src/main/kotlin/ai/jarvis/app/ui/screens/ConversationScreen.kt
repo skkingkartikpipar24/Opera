@@ -285,14 +285,8 @@ fun ConversationScreen(
                         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                     )
 
-                    val context = LocalContext.current
                     val savedChats = remember {
-                        try {
-                            val db = ai.jarvis.app.data.DatabaseProvider.getDatabase(context)
-                            db.chatSessionDao().getAllSessions().map { it.title }.take(20)
-                        } catch (e: Exception) {
-                            emptyList<String>()
-                        }
+                        emptyList<String>()
                     }
 
                     val displayItems = if (savedChats.isEmpty()) {
