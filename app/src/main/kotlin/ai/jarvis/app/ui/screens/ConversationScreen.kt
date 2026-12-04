@@ -286,12 +286,15 @@ fun ConversationScreen(
                     )
 
                     val savedChats = remember {
-                        try {
-                            ai.jarvis.app.db.ChatDatabase.getInstance(context).chatDao().getAllConversationsSync()
-                        } catch (e: Exception) {
-                            emptyList()
-                        }
+                        emptyList<String>()
                     }
+
+                    val recentItems = listOf(
+                        "Real Chat History & Menu Feature",
+                        "Video Editor Script Assistant",
+                        "Python Automation Pipeline",
+                        "UI Design System & Themes"
+                    )
 
                     Column(
                         modifier = Modifier
@@ -299,36 +302,24 @@ fun ConversationScreen(
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
                     ) {
-                        if (savedChats.isEmpty()) {
-                            Text(
-                                text = "No recent chats",
-                                color = mutedCol,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
-                        } else {
-                            savedChats.forEach { chat ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            coroutineScope.launch {
-                                                drawerState.close()
-                                                // Load conversation logic
-                                            }
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = chat.title.ifEmpty { "Conversation" },
-                                        color = textCol,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
+                        recentItems.forEach { title ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        coroutineScope.launch { drawerState.close() }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = title,
+                                    color = textCol,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
