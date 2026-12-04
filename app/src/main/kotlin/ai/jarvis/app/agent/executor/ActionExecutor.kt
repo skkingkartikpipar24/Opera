@@ -187,6 +187,7 @@ class ActionExecutor(val context: Context) {
         val registry = ai.jarvis.app.device.intelligence.DynamicApplicationRegistry.getInstance(context)
         val allApps = registry.installedApps.value.ifEmpty { registry.refreshRegistry() }
 
+        val query = arguments["query"] as? String
         val filtered = if (!query.isNullOrBlank()) {
             allApps.filter { it.displayName.lowercase().contains(query) || it.packageName.lowercase().contains(query) || it.category.displayName.lowercase().contains(query) }
         } else {
