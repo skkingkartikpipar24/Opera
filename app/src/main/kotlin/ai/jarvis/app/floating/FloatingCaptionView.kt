@@ -104,38 +104,7 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
         progressTrack = FrameLayout(context).apply { visibility = View.GONE }
         progressFill = View(context).apply { visibility = View.GONE }
     }
-                topMargin = dp(5f)
-            }
-            layoutParams = lp
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(2f).toFloat()
-                setColor(Color.parseColor("#33FFFFFF"))
-            }
-            visibility = View.GONE
-        }
-        progressFill = View(context).apply {
-            layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(2f).toFloat()
-                setColor(Color.parseColor("#00E5FF"))
-            }
-        }
-        progressTrack.addView(progressFill)
-        containerCard.addView(progressTrack)
 
-        addView(containerCard)
-        setupAnimators()
-
-        // Apply saved custom design immediately
-        try {
-            val profile = ai.jarvis.app.data.profile.UserProfileManager(context).getProfile()
-            applyCustomDesign(profile.transparentBoxOpacity, profile.transparentBoxColor)
-            val uiCfg = ai.jarvis.app.selfmod.LiveUiConfigManager.getInstance(context).config.value
-            applyLiveUiConfig(uiCfg)
-        } catch (_: Exception) {}
-    }
 
     /**
      * Dynamically updates the transparent box styling from Settings:
