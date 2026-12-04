@@ -299,8 +299,8 @@ fun ConversationScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
+W                            .fillMaxWidth()
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
                     ) {
                         recentItems.forEach { title ->
                             Row(
