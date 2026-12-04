@@ -87,7 +87,7 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
         GitHubApiResult(ok = true, body = out.toString(2), json = out)
     }
 
-    suspend fun listFiles(subdir: String = "app/src/main", query: String = ""): GitHubApiResult = withContext(Dispatchers.IO) {
+    suspend fun listFiles(subdir: String = "", query: String = ""): GitHubApiResult = withContext(Dispatchers.IO) {
         val cfg = getConfig()
         if (!cfg.isReady) return@withContext missingConfigError()
         val res = apiRequest("GET", "/repos/${cfg.owner}/${cfg.repo}/git/trees/${cfg.branch}?recursive=1", cfg)
@@ -109,7 +109,7 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
         GitHubApiResult(ok = true, body = files.joinToString("\n"), json = out)
     }
 
-    suspend fun searchCode(query: String, subdir: String = "app/src/main/kotlin"): GitHubApiResult = withContext(Dispatchers.IO) {
+    suspend fun searchCode(query: String, subdir: String = ""): GitHubApiResult = withContext(Dispatchers.IO) {
         val cfg = getConfig()
         if (!cfg.isReady) return@withContext missingConfigError()
         val q = query.trim()
@@ -125,7 +125,7 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
             if (item.optString("type") != "blob") continue
             val p = item.optString("path")
             if (prefix.isNotBlank() && !p.startsWith(prefix)) continue
-            if (p.endsWith(".kt") || p.endsWith(".xml") || p.endsWith(".kts")) {
+            if (p.endsWith(".kt") || p.endsWith(".xml") || p.endsWith(".kts") || p.endsWith(".yml") || p.endsWith(".json") || p.endsWith(".pro") || p.endsWith(".properties")) {
                 candidatePaths.add(p)
             }
         }

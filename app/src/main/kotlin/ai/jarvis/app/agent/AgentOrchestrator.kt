@@ -252,12 +252,17 @@ class AgentOrchestrator(
             cleanLower.contains("+") || cleanLower.contains("ui") ||
             cleanLower.contains("screen") || cleanLower.contains("feature") ||
             cleanLower.contains("code") || cleanLower.contains("github") ||
-            cleanLower.contains("cloud")
+            cleanLower.contains("cloud") || cleanLower.contains("orb") ||
+            cleanLower.contains("avatar") || cleanLower.contains("floating") ||
+            cleanLower.contains("sidebar") || cleanLower.contains("drawer") ||
+            cleanLower.contains("setting") || cleanLower.contains("khud") ||
+            cleanLower.contains("apne") || cleanLower.contains("tumhare")
         val hasModAction = cleanLower.contains("hata") || cleanLower.contains("remove") ||
             cleanLower.contains("delete") || cleanLower.contains("add") ||
             cleanLower.contains("banao") || cleanLower.contains("change") ||
             cleanLower.contains("edit") || cleanLower.contains("modify") ||
             cleanLower.contains("badlo") || cleanLower.contains("update") ||
+            cleanLower.contains("upgrade") || cleanLower.contains("improve") ||
             cleanLower.contains("fix") || cleanLower.contains("customize") ||
             cleanLower.contains("move") || cleanLower.contains("shift") ||
             cleanLower.contains("daal") || cleanLower.contains("lagao")
@@ -278,7 +283,7 @@ class AgentOrchestrator(
             if (isSelfModRequest) {
                 if (ghCloudConfig.isReady) {
                     if (isCodeSelfModRequest) {
-                        append("\n\n[SYSTEM DIRECTIVE - CLOUD SELF-BUILD READY (${ghCloudConfig.owner}/${ghCloudConfig.repo}@${ghCloudConfig.branch})]: The user is asking for a structural/UI/code change in OPERA. Do NOT fake this with apply_live_ui_customization! Follow this exact 4-step workflow without needing the user to name any file:\n1. Call cloud_search_code(query='<keyword from request>') FIRST (e.g. 'DeepThink' or 'Search') to get exact file path + line numbers.\n2. Call cloud_read_file on those exact line ranges (and check imports at lines 1..60 if adding icons/components; prefer Icons.Outlined.*, Box dividers, and explicit fontSize = 13.sp over MaterialTheme/HorizontalDivider).\n3. Call cloud_edit_file with exact verbatim target & replacement code (never leave dangling ')' or '}'!).\n4. Call cloud_build_status(wait=true) and cloud_download_and_install_apk(wait=true).\nNEVER reply 'Done' without calling cloud_edit_file!]")
+                        append("\n\n[SYSTEM DIRECTIVE - CLOUD SELF-BUILD READY (${ghCloudConfig.owner}/${ghCloudConfig.repo}@${ghCloudConfig.branch})]: The user is asking for a structural/UI/feature upgrade in OPERA. NO EXCUSES, NO LECTURES, and DO NOT stop after only checking status! Do NOT fake this with apply_live_ui_customization! Follow this exact 4-step workflow immediately:\n1. Call cloud_search_code(query='<keyword from request>') FIRST across the entire repo to get exact file path + line numbers.\n2. Call cloud_read_file on those exact line ranges (and check imports at lines 1..60 if adding icons/components; prefer Icons.Outlined.*, Box dividers, and explicit fontSize = 13.sp over MaterialTheme/HorizontalDivider).\n3. Call cloud_edit_file (or cloud_write_file) with exact verbatim target & replacement code (never leave dangling ')' or '}'!).\n4. Call cloud_build_status(wait=true) and cloud_download_and_install_apk(wait=true).\nNEVER reply 'Done' without calling cloud_edit_file!]")
                     } else {
                         append("\n\n[SYSTEM DIRECTIVE - UI/CLOUD SELF-BUILD READY (${ghCloudConfig.owner}/${ghCloudConfig.repo}@${ghCloudConfig.branch})]: Apply theme/color/wallpaper via apply_live_ui_customization, or use cloud_read_file -> cloud_edit_file if code changes are needed.]")
                     }
@@ -313,7 +318,7 @@ class AgentOrchestrator(
         var stepMediaItems: List<ai.jarvis.app.gemini.GeminiMediaItem>? = effectiveMediaItems
 
         try {
-            val maxToolSteps = 16
+            val maxToolSteps = if (isCodeSelfModRequest && ghCloudConfig.isReady) 24 else 16
             for (stepIdx in 0 until maxToolSteps) {
                 val basePct = (12 + stepIdx * 9).coerceAtMost(88)
                 if (isCodeSelfModRequest && ghCloudConfig.isReady && !didRunCloudEdit) {

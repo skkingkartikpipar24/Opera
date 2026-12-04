@@ -1189,7 +1189,7 @@ class ActionExecutor(val context: Context) {
     }
 
     private suspend fun executeDevListSourceFiles(arguments: Map<String, Any?>): ActionExecutionResult {
-        val subdir = arguments["subdir"]?.toString() ?: "app/src/main"
+        val subdir = arguments["subdir"]?.toString() ?: ""
         val ext = arguments["ext"]?.toString() ?: ""
         val query = arguments["query"]?.toString() ?: ""
         val res = ai.jarvis.app.selfmod.DevBridgeClient.getInstance(context).listSourceFiles(subdir, ext, query)
@@ -1203,7 +1203,7 @@ class ActionExecutor(val context: Context) {
     private suspend fun executeDevSearchSourceCode(arguments: Map<String, Any?>): ActionExecutionResult {
         val query = arguments["query"]?.toString()?.takeIf { it.isNotBlank() }
             ?: return ActionExecutionResult.failure("dev_search_source_code", "Missing 'query' parameter.")
-        val subdir = arguments["subdir"]?.toString() ?: "app/src/main"
+        val subdir = arguments["subdir"]?.toString() ?: ""
         val res = ai.jarvis.app.selfmod.DevBridgeClient.getInstance(context).searchSourceCode(query, subdir)
         return if (res.ok) {
             val matches = res.json.optJSONArray("matches")
@@ -1360,7 +1360,7 @@ class ActionExecutor(val context: Context) {
     }
 
     private suspend fun executeCloudListFiles(arguments: Map<String, Any?>): ActionExecutionResult {
-        val subdir = arguments["subdir"]?.toString() ?: "app/src/main"
+        val subdir = arguments["subdir"]?.toString() ?: ""
         val query = arguments["query"]?.toString() ?: ""
         val res = ai.jarvis.app.selfmod.GitHubCloudDevClient.getInstance(context).listFiles(subdir, query)
         return if (res.ok) ActionExecutionResult.success("cloud_list_files", res.body)
@@ -1370,7 +1370,7 @@ class ActionExecutor(val context: Context) {
     private suspend fun executeCloudSearchCode(arguments: Map<String, Any?>): ActionExecutionResult {
         val query = arguments["query"]?.toString()?.takeIf { it.isNotBlank() }
             ?: return ActionExecutionResult.failure("cloud_search_code", "Missing 'query'.")
-        val subdir = arguments["subdir"]?.toString() ?: "app/src/main/kotlin"
+        val subdir = arguments["subdir"]?.toString() ?: ""
         val res = ai.jarvis.app.selfmod.GitHubCloudDevClient.getInstance(context).searchCode(query, subdir)
         return if (res.ok) ActionExecutionResult.success("cloud_search_code", res.body)
         else ActionExecutionResult.failure("cloud_search_code", res.error ?: "Failed to search repo code")

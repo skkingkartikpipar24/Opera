@@ -821,11 +821,11 @@ class ToolRegistry(context: Context) {
         register(
             ToolDefinition(
                 name = "cloud_list_files",
-                description = "Zero-PC Cloud Developer Tool: Lists source files in Opera's GitHub repository.",
+                description = "Zero-PC Cloud Developer Tool: Lists source, resource, Gradle, manifest, and workflow files across Opera's entire GitHub repository.",
                 category = ToolCategory.SYSTEM,
                 riskLevel = RiskLevel.LEVEL_1,
                 parameters = listOf(
-                    ToolParameter("subdir", "string", "Optional folder prefix e.g. 'app/src/main/kotlin'", isRequired = false),
+                    ToolParameter("subdir", "string", "Optional folder prefix (leave empty for entire repo)", isRequired = false),
                     ToolParameter("query", "string", "Optional filename substring filter", isRequired = false)
                 )
             )
@@ -833,12 +833,12 @@ class ToolRegistry(context: Context) {
         register(
             ToolDefinition(
                 name = "cloud_search_code",
-                description = "Zero-PC Cloud Developer Tool: Searches all Kotlin/XML source files in Opera's GitHub repo for any keyword/button/label/symbol and returns exact file paths and line numbers (use this FIRST when you don't know which file has a UI element or feature).",
+                description = "Zero-PC Cloud Developer Tool: Searches ALL Kotlin/XML/Gradle/Manifest/Workflow files across Opera's entire GitHub repo for any keyword/button/label/symbol and returns exact file paths and line numbers (use this FIRST when you don't know which file has a UI element or feature).",
                 category = ToolCategory.SYSTEM,
                 riskLevel = RiskLevel.LEVEL_1,
                 parameters = listOf(
                     ToolParameter("query", "string", "Keyword, UI label, or symbol to search e.g. 'DeepThink', 'Draft a reply', 'Upload Media'"),
-                    ToolParameter("subdir", "string", "Optional folder prefix (default 'app/src/main/kotlin')", isRequired = false)
+                    ToolParameter("subdir", "string", "Optional folder prefix (leave empty to search entire repo)", isRequired = false)
                 )
             )
         )

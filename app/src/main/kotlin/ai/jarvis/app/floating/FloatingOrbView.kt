@@ -25,7 +25,7 @@ class FloatingOrbView(context: Context) : FrameLayout(context) {
         avatarImageView = ImageView(context).apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            setImageResource(android.R.drawable.ic_menu_gallery)
+            setImageResource(ai.jarvis.app.R.drawable.opera_avatar)
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
