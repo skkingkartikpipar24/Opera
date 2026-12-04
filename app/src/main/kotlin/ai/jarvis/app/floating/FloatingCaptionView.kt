@@ -75,6 +75,9 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
     private var speechStreamRunnable: Runnable? = null
     private var autoHideSpeechRunnable: Runnable? = null
     private var blinkRunnable: Runnable? = null
+    private var gifFrameRunnable: Runnable? = null
+    private var gifFrames: List<Pair<android.graphics.Bitmap, Int>> = emptyList()
+    private var gifFrameIdx: Int = 0
 
     init {
         setBackgroundColor(Color.TRANSPARENT)
@@ -331,6 +334,7 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
         when (entry.mediaType) {
             PoseMediaType.IMAGE -> {
                 stopVideo()
+                stopGifPlayback()
                 characterVideoView.visibility = View.GONE
                 characterImageView.visibility = View.VISIBLE
                 val bmp = BitmapFactory.decodeFile(entry.filePath)
@@ -339,24 +343,30 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
             }
             PoseMediaType.GIF -> {
                 stopVideo()
+                stopGifPlayback()
                 characterVideoView.visibility = View.GONE
                 characterImageView.visibility = View.VISIBLE
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    try {
-                        val source = ImageDecoder.createSource(File(entry.filePath))
-                        val drawable = ImageDecoder.decodeDrawable(source)
-                        characterImageView.setImageDrawable(drawable)
-                        if (drawable is AnimatedImageDrawable) drawable.start()
-                    } catch (_: Exception) {
-                        val bmp = BitmapFactory.decodeFile(entry.filePath)
-                        if (bmp != null) characterImageView.setImageBitmap(bmp)
+                viewScope.launch {
+                    val frames = charManager.decodeGifFrames(entry.filePath, entry.removeBlackBg)
+                    if (frames.isNotEmpty()) {
+                        gifFrames = frames
+                        gifFrameIdx = 0
+                        startGifPlayback()
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        try {
+                            val source = ImageDecoder.createSource(File(entry.filePath))
+                            val drawable = ImageDecoder.decodeDrawable(source)
+                            characterImageView.setImageDrawable(drawable)
+                            if (drawable is AnimatedImageDrawable) drawable.start()
+                        } catch (_: Exception) {
+                            val bmp = BitmapFactory.decodeFile(entry.filePath)
+                            if (bmp != null) characterImageView.setImageBitmap(bmp)
+                        }
                     }
-                } else {
-                    val bmp = BitmapFactory.decodeFile(entry.filePath)
-                    if (bmp != null) characterImageView.setImageBitmap(bmp)
                 }
             }
             PoseMediaType.VIDEO -> {
+                stopGifPlayback()
                 characterImageView.visibility = View.GONE
                 characterVideoView.visibility = View.VISIBLE
                 playLoopingVideo(entry.filePath)
@@ -401,6 +411,32 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
             characterImageView.visibility = View.VISIBLE
             characterImageView.setImageResource(R.drawable.opera_char_idle)
         }
+    }
+
+    private fun startGifPlayback() {
+        gifFrameRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = object : Runnable {
+            override fun run() {
+                if (gifFrames.isEmpty()) return
+                val (bmp, delayMs) = gifFrames[gifFrameIdx % gifFrames.size]
+                if (!bmp.isRecycled) {
+                    characterImageView.setImageBitmap(bmp)
+                }
+                gifFrameIdx = (gifFrameIdx + 1) % gifFrames.size
+                mainHandler.postDelayed(this, delayMs.toLong())
+            }
+        }
+        gifFrameRunnable = r
+        mainHandler.post(r)
+    }
+
+    private fun stopGifPlayback() {
+        gifFrameRunnable?.let { mainHandler.removeCallbacks(it) }
+        gifFrameRunnable = null
+        gifFrames.forEach { (bmp, _) ->
+            try { if (!bmp.isRecycled) bmp.recycle() } catch (_: Exception) {}
+        }
+        gifFrames = emptyList()
     }
 
     private fun stopVideo() {
@@ -567,6 +603,7 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
         speechStreamRunnable?.let { mainHandler.removeCallbacks(it) }
         autoHideSpeechRunnable?.let { mainHandler.removeCallbacks(it) }
         blinkRunnable?.let { mainHandler.removeCallbacks(it) }
+        stopGifPlayback()
         stopVideo()
         viewScope.cancel()
     }

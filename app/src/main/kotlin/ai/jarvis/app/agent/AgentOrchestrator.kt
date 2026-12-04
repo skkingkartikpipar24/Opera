@@ -247,7 +247,8 @@ class AgentOrchestrator(
             cleanLower.contains("happy") || cleanLower.contains("sad") || cleanLower.contains("sorry")) &&
             (cleanLower.contains("edit") || cleanLower.contains("upload") || cleanLower.contains("pose") ||
             cleanLower.contains("studio") || cleanLower.contains("set") || cleanLower.contains("change") ||
-            cleanLower.contains("badlo") || cleanLower.contains("kholo") || cleanLower.contains("lagao"))
+            cleanLower.contains("badlo") || cleanLower.contains("kholo") || cleanLower.contains("lagao") ||
+            cleanLower.contains("add") || cleanLower.contains("daal"))
 
         val ghCloudConfig = ai.jarvis.app.selfmod.GitHubCloudDevClient.getInstance(context).getConfig()
         val mentionsExternalTask = cleanLower.contains("youtube") || cleanLower.contains("whatsapp") ||

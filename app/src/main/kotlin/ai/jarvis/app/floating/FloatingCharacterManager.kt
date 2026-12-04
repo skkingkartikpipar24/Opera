@@ -223,6 +223,42 @@ class FloatingCharacterManager private constructor(private val context: Context)
     }
 
     /**
+     * Decodes an animated GIF into transparent Bitmap frames (removing edge black/uniform backgrounds on every frame).
+     */
+    @Suppress("DEPRECATION")
+    suspend fun decodeGifFrames(gifPath: String, removeBg: Boolean): List<Pair<Bitmap, Int>> = withContext(Dispatchers.IO) {
+        val file = File(gifPath)
+        if (!file.exists()) return@withContext emptyList()
+        val movie = try {
+            android.graphics.Movie.decodeFile(gifPath)
+        } catch (_: Exception) {
+            null
+        } ?: return@withContext emptyList()
+
+        val w = movie.width().coerceAtLeast(1)
+        val h = movie.height().coerceAtLeast(1)
+        val duration = movie.duration().coerceAtLeast(100)
+        // Sample frames every ~70ms (capped at 45 frames for low memory & fast load)
+        val stepMs = (duration / 40).coerceAtLeast(65)
+        val result = mutableListOf<Pair<Bitmap, Int>>()
+        var t = 0
+        while (t < duration && result.size < 45) {
+            movie.setTime(t)
+            val rawBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(rawBmp)
+            canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+            movie.draw(canvas, 0f, 0f)
+            val scaled = scaleDownIfHuge(rawBmp, maxHeight = 720)
+            val finalBmp = if (removeBg) removeBlackBackground(scaled) else scaled
+            if (scaled !== rawBmp) rawBmp.recycle()
+            if (finalBmp !== scaled) scaled.recycle()
+            result.add(finalBmp to stepMs)
+            t += stepMs
+        }
+        result
+    }
+
+    /**
      * Edge-connected flood-fill removal of black/dark/uniform backgrounds so internal dark outfits/hair stay 100% intact,
      * followed by tight transparent bounding-box crop.
      */
