@@ -93,12 +93,10 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
             )
         }
 
-        // Anime Girl Avatar (Borderless circular face-cropped avatar on the floating bar)
+        // Anime Girl Avatar (Pure floating circular anime girl with no background, card, or text box)
         val avatarView = ImageView(context).apply {
-            val avSize = dp(28f)
-            layoutParams = LinearLayout.LayoutParams(avSize, avSize).apply {
-                rightMargin = dp(6f)
-            }
+            val avSize = dp(46f)
+            layoutParams = LayoutParams(avSize, avSize)
             scaleType = ImageView.ScaleType.MATRIX
             setImageResource(ai.jarvis.app.R.drawable.opera_avatar)
             clipToOutline = true
@@ -121,83 +119,21 @@ class FloatingCaptionView(context: Context) : FrameLayout(context) {
                 }
             }
         }
-        headerRow.addView(avatarView)
+        addView(avatarView)
 
-        // Sleek CC Pill Badge
-        ccBadge = TextView(context).apply {
-            text = "CC"
-            textSize = 10f
-            typeface = Typeface.MONOSPACE
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#00E5FF"))
-            val badgeBg = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(5f).toFloat()
-                setColor(Color.parseColor("#2600E5FF"))
-                setStroke(dp(1f), Color.parseColor("#6600E5FF"))
-            }
-            background = badgeBg
-            val bPadH = dp(5f)
-            val bPadV = dp(2f)
-            setPadding(bPadH, bPadV, bPadH, bPadV)
-        }
-        headerRow.addView(ccBadge)
-
-        // Status Indicator Dot
-        statusIndicator = View(context).apply {
-            val dotSize = dp(6f)
-            val lp = LinearLayout.LayoutParams(dotSize, dotSize).apply {
-                leftMargin = dp(6f)
-                rightMargin = dp(5f)
-            }
-            layoutParams = lp
-            val dotBg = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#00E5FF"))
-            }
-            background = dotBg
-        }
-        headerRow.addView(statusIndicator)
-
-        // Status Label (e.g. "Listening...", "Thinking...", "Opera AI")
-        statusLabel = TextView(context).apply {
-            text = "Opera AI"
-            textSize = 10f
-            typeface = Typeface.SANS_SERIF
-            setTextColor(Color.parseColor("#94A3B8"))
-        }
-        headerRow.addView(statusLabel)
-
-        // Real-time Task / Self-Edit % Badge
-        progressBadge = TextView(context).apply {
-            text = ""
-            textSize = 10f
-            typeface = Typeface.MONOSPACE
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#00E5FF"))
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                leftMargin = dp(6f)
-            }
-            layoutParams = lp
+        // Hide old card container components so nothing else renders
+        containerCard = LinearLayout(context).apply {
+            layoutParams = LayoutParams(0, 0)
             visibility = View.GONE
         }
-        headerRow.addView(progressBadge)
-
-        containerCard.addView(headerRow)
-
-        // 3. Subtitle Text View (Shows live user speech & AI responses)
-        subtitleText = TextView(context).apply {
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(4f)
-            }
-            layoutParams = lp
-            maxWidth = dp(240f)
+        headerRow = LinearLayout(context).apply { visibility = View.GONE }
+        ccBadge = TextView(context).apply { visibility = View.GONE }
+        statusIndicator = View(context).apply { visibility = View.GONE }
+        statusLabel = TextView(context).apply { visibility = View.GONE }
+        progressBadge = TextView(context).apply { visibility = View.GONE }
+        subtitleText = TextView(context).apply { visibility = View.GONE }
+        progressTrack = FrameLayout(context).apply { visibility = View.GONE }
+        progressFill = View(context).apply { visibility = View.GONE }
             textSize = 12f
             maxLines = 4
             ellipsize = TextUtils.TruncateAt.END
