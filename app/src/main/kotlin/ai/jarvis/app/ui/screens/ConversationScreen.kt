@@ -66,8 +66,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.ui.draw.graphicsLayer
-import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.draw.blur
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
