@@ -207,6 +207,9 @@ fun ConversationScreen(
         }
     }
 
+    val isDrawerOpen = drawerState.isOpen || drawerState.isAnimationRunning
+    val blurRadius by animateDpAsState(targetValue = if (isDrawerOpen) 16.dp else 0.dp, label = "drawerBlur")
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
