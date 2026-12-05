@@ -392,8 +392,7 @@ fun ConversationScreen(
                 .fillMaxSize()
                 .background(bgCol)
                 .graphicsLayer {
-                    if (blurRadius > 0.dp) {
-                        // Apply blur effect using RenderEffect on Android 12+ or alpha/scale fallback
+                    if (blurRadius > 0f) {
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                             renderEffect = android.graphics.RenderEffect.createBlurEffect(
                                 blurRadius.toPx(), blurRadius.toPx(), android.graphics.Shader.TileMode.CLAMP
