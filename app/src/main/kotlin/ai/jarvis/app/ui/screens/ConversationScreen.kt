@@ -393,18 +393,7 @@ fun ConversationScreen(
             Column(
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Top App Bar matching mockups with statusBarsPadding
-                ExactReferenceTopBar(
-                    userName = userName,
-                    topBarTitle = liveUiConfig.topBarTitle,
-                    isDarkTheme = isDarkTheme,
-                    textCol = textCol,
-                    mutedCol = mutedCol,
-                    onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
-                    onNewChat = onClearChat,
-                    onToggleTheme = onToggleTheme,
-                    onOpenSettings = onOpenSettings
-                )
+
 
                 // Main Content: Empty State OR Message Stream
                 Box(
