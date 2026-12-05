@@ -212,6 +212,13 @@ fun ConversationScreen(
     val isDrawerOpen = drawerState.isOpen || drawerState.isAnimationRunning
     val blurRadius by animateDpAsState(targetValue = if (isDrawerOpen) 16.dp else 0.dp, label = "drawerBlur")
 
+    // Load saved chat history or sessions if any
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val savedChats = remember {
+        val prefs = context.getSharedPreferences("opera_chats", android.content.Context.MODE_PRIVATE)
+        prefs.getStringSet("chat_titles", emptySet())?.toList() ?: emptyList()
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
