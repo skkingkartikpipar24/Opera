@@ -157,10 +157,14 @@ fun JarvisApp() {
         )
     }
 
-    // Determine initial screen based on onboarding completion status
+    // Determine initial screen based on onboarding & identity registration status
     var currentScreen by remember {
         mutableStateOf(
-            if (profileManager.isOnboardingCompleted()) JarvisScreen.CONVERSATION else JarvisScreen.ONBOARDING
+            when {
+                !profileManager.isOnboardingCompleted() -> JarvisScreen.ONBOARDING
+                !profileManager.isIdentityConfigured() -> JarvisScreen.IDENTITY_SETUP
+                else -> JarvisScreen.CONVERSATION
+            }
         )
     }
 
@@ -604,9 +608,20 @@ fun JarvisApp() {
                         profileManager = profileManager,
                         keyManager = keyManager,
                         onOnboardingComplete = {
+                            currentScreen = if (profileManager.isIdentityConfigured()) {
+                                JarvisScreen.CONVERSATION
+                            } else {
+                                JarvisScreen.IDENTITY_SETUP
+                            }
+                        }
+                    )
+
+                    JarvisScreen.IDENTITY_SETUP -> ai.jarvis.app.ui.screens.OperaIdentitySetupScreen(
+                        profileManager = profileManager,
+                        onComplete = {
                             currentScreen = JarvisScreen.CONVERSATION
                             val p = profileManager.getProfile()
-                            val hello = "Namaste ${p.userName}! 🌸 Setup complete ho gaya hai. Main aapki madad ke liye taiyaar hoon!"
+                            val hello = "Hey ${p.userName}! 🌸 Sab set ho gaya hai, batao aaj kya scene hai?"
                             voiceManager.speak(hello)
                         }
                     )

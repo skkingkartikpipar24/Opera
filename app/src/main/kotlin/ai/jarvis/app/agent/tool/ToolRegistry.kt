@@ -925,6 +925,55 @@ class ToolRegistry(context: Context) {
                 )
             )
         )
+        register(
+            ToolDefinition(
+                name = "open_deep_link",
+                description = "Layer 2 (App APIs / Deep Links): Executes a direct URI/deep link into an app (e.g. vnd.youtube:, https://wa.me/, spotify:, geo:, tel:, mailto:, market://) without needing slow UI clicks.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("uri", "string", "The deep link or URL to open"),
+                    ToolParameter("package_name", "string", "Optional target package name", isRequired = false)
+                )
+            )
+        )
+        register(
+            ToolDefinition(
+                name = "share_content_intent",
+                description = "Layer 1 (Android Intents): Shares text/links cleanly via Android's native ACTION_SEND intent.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("text", "string", "Text or link to share"),
+                    ToolParameter("title", "string", "Chooser title", isRequired = false),
+                    ToolParameter("package_name", "string", "Optional target app package", isRequired = false)
+                )
+            )
+        )
+        register(
+            ToolDefinition(
+                name = "query_content_provider",
+                description = "Layer 3 (Content Providers): Queries authorized app data directly (contacts, call_log, sms, media_images, media_audio, media_video).",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("domain", "string", "One of: contacts, call_log, sms, media_images, media_audio, media_video"),
+                    ToolParameter("search", "string", "Optional filter query", isRequired = false),
+                    ToolParameter("limit", "integer", "Max results (default 10)", isRequired = false)
+                )
+            )
+        )
+        register(
+            ToolDefinition(
+                name = "execute_privileged_shell",
+                description = "Layer 4 & 5 (Shizuku / Authorized ADB Shell): Executes authorized device-level shell commands (settings, am, pm, cmd, dumpsys, getprop) before falling back to Accessibility UI.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("command", "string", "Shell command to run")
+                )
+            )
+        )
 
         // REGISTER ALIASES FOR COMPATIBILITY
         registerAlias("list_installed_launchable_apps", "list_installed_applications")

@@ -116,6 +116,10 @@ class ActionExecutor(val context: Context) {
                 "cloud_download_and_install_apk" -> executeCloudDownloadAndInstallApk(arguments)
                 "open_floating_pose_editor" -> executeOpenFloatingPoseEditor()
                 "set_floating_character_pose" -> executeSetFloatingCharacterPose(arguments)
+                "open_deep_link" -> executeOpenDeepLink(arguments)
+                "share_content_intent" -> executeShareContentIntent(arguments)
+                "query_content_provider" -> executeQueryContentProvider(arguments)
+                "execute_privileged_shell" -> executePrivilegedShell(arguments)
                 else -> ActionExecutionResult.failure(toolName, "Unknown tool executor handler: $toolName")
             }
         } catch (e: Exception) {
@@ -1476,5 +1480,41 @@ class ActionExecutor(val context: Context) {
         }
         mgr.setActiveFeeling(norm)
         return ActionExecutionResult.success("set_floating_character_pose", "Floating character feeling switched to '$norm' immediately!")
+    }
+
+    private fun executeOpenDeepLink(arguments: Map<String, Any?>): ActionExecutionResult {
+        val uri = arguments["uri"]?.toString()?.takeIf { it.isNotBlank() }
+            ?: return ActionExecutionResult.failure("open_deep_link", "Missing 'uri'.")
+        val pkg = arguments["package_name"]?.toString()
+        val res = ai.jarvis.app.device.AndroidExecutionRouter(context).openDeepLink(uri, pkg)
+        return if (res.ok) ActionExecutionResult.success("open_deep_link", "[${res.layerUsed}] ${res.summary}")
+        else ActionExecutionResult.failure("open_deep_link", res.error ?: "Deep link failed")
+    }
+
+    private fun executeShareContentIntent(arguments: Map<String, Any?>): ActionExecutionResult {
+        val text = arguments["text"]?.toString()?.takeIf { it.isNotBlank() }
+            ?: return ActionExecutionResult.failure("share_content_intent", "Missing 'text'.")
+        val title = arguments["title"]?.toString() ?: "Share"
+        val pkg = arguments["package_name"]?.toString()
+        val res = ai.jarvis.app.device.AndroidExecutionRouter(context).shareContentIntent(text, title, pkg)
+        return if (res.ok) ActionExecutionResult.success("share_content_intent", "[${res.layerUsed}] ${res.summary}")
+        else ActionExecutionResult.failure("share_content_intent", res.error ?: "Share intent failed")
+    }
+
+    private suspend fun executeQueryContentProvider(arguments: Map<String, Any?>): ActionExecutionResult {
+        val domain = arguments["domain"]?.toString()?.takeIf { it.isNotBlank() } ?: "contacts"
+        val search = arguments["search"]?.toString() ?: ""
+        val limit = (arguments["limit"] as? Number)?.toInt() ?: arguments["limit"]?.toString()?.toIntOrNull() ?: 10
+        val res = ai.jarvis.app.device.AndroidExecutionRouter(context).queryContentProvider(domain, search, limit)
+        return if (res.ok) ActionExecutionResult.success("query_content_provider", "[${res.layerUsed}]\n${res.summary}")
+        else ActionExecutionResult.failure("query_content_provider", res.error ?: "Content provider query failed")
+    }
+
+    private suspend fun executePrivilegedShell(arguments: Map<String, Any?>): ActionExecutionResult {
+        val cmd = arguments["command"]?.toString()?.takeIf { it.isNotBlank() }
+            ?: return ActionExecutionResult.failure("execute_privileged_shell", "Missing 'command'.")
+        val res = ai.jarvis.app.device.AndroidExecutionRouter(context).executePrivilegedShell(cmd)
+        return if (res.ok) ActionExecutionResult.success("execute_privileged_shell", "[${res.layerUsed}]\n${res.summary}")
+        else ActionExecutionResult.failure("execute_privileged_shell", res.error ?: "Shell execution failed")
     }
 }

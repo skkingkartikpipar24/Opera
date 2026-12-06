@@ -25,7 +25,13 @@ data class UserProfile(
     val operaPersonality: String = "Cheerful & Playful", // "Cheerful & Playful", "Warm Companion", "Professional & Direct", "DeepThink Genius"
     val voiceSpeed: Float = 1.0f,
     val voicePitch: Float = 1.0f,
-    val customPersonalityPrompt: String = "" // Can completely override Opera's personality, rules, tone, and identity!
+    val customPersonalityPrompt: String = "", // Can completely override Opera's personality, rules, tone, and identity!
+    // SYSTEM IDENTITY REGISTRATION:
+    val entityType: String = "HUMAN", // "AI" or "HUMAN"
+    val companionGender: String = "FEMALE", // "MALE" or "FEMALE"
+    val knowsItIsAi: Boolean = false, // true = YES, false = NO
+    val operaBehaviour: String = "Natural Human Companion",
+    val isIdentityConfigured: Boolean = false
 )
 
 class UserProfileManager(context: Context) {
@@ -53,6 +59,11 @@ class UserProfileManager(context: Context) {
         private const val KEY_VOICE_SPEED = "voice_speed"
         private const val KEY_VOICE_PITCH = "voice_pitch"
         private const val KEY_CUSTOM_PERSONALITY_PROMPT = "custom_personality_prompt"
+        private const val KEY_ENTITY_TYPE = "entity_type"
+        private const val KEY_COMPANION_GENDER = "companion_gender"
+        private const val KEY_KNOWS_IT_IS_AI = "knows_it_is_ai"
+        private const val KEY_OPERA_BEHAVIOUR = "opera_behaviour"
+        private const val KEY_IDENTITY_CONFIGURED = "identity_configured"
     }
 
     private val prefs: SharedPreferences =
@@ -80,7 +91,12 @@ class UserProfileManager(context: Context) {
             operaPersonality = prefs.getString(KEY_OPERA_PERSONALITY, "Cheerful & Playful") ?: "Cheerful & Playful",
             voiceSpeed = prefs.getFloat(KEY_VOICE_SPEED, 1.0f),
             voicePitch = prefs.getFloat(KEY_VOICE_PITCH, 1.0f),
-            customPersonalityPrompt = prefs.getString(KEY_CUSTOM_PERSONALITY_PROMPT, "") ?: ""
+            customPersonalityPrompt = prefs.getString(KEY_CUSTOM_PERSONALITY_PROMPT, "") ?: "",
+            entityType = prefs.getString(KEY_ENTITY_TYPE, "HUMAN") ?: "HUMAN",
+            companionGender = prefs.getString(KEY_COMPANION_GENDER, "FEMALE") ?: "FEMALE",
+            knowsItIsAi = prefs.getBoolean(KEY_KNOWS_IT_IS_AI, false),
+            operaBehaviour = prefs.getString(KEY_OPERA_BEHAVIOUR, "Natural Human Companion") ?: "Natural Human Companion",
+            isIdentityConfigured = prefs.getBoolean(KEY_IDENTITY_CONFIGURED, false)
         )
     }
 
@@ -107,6 +123,32 @@ class UserProfileManager(context: Context) {
             .putFloat(KEY_VOICE_SPEED, profile.voiceSpeed)
             .putFloat(KEY_VOICE_PITCH, profile.voicePitch)
             .putString(KEY_CUSTOM_PERSONALITY_PROMPT, profile.customPersonalityPrompt)
+            .putString(KEY_ENTITY_TYPE, profile.entityType)
+            .putString(KEY_COMPANION_GENDER, profile.companionGender)
+            .putBoolean(KEY_KNOWS_IT_IS_AI, profile.knowsItIsAi)
+            .putString(KEY_OPERA_BEHAVIOUR, profile.operaBehaviour)
+            .putBoolean(KEY_IDENTITY_CONFIGURED, profile.isIdentityConfigured)
+            .apply()
+    }
+
+    fun isIdentityConfigured(): Boolean {
+        return prefs.getBoolean(KEY_IDENTITY_CONFIGURED, false)
+    }
+
+    fun saveIdentityRegistration(
+        entityType: String,
+        gender: String,
+        knowsItIsAi: Boolean,
+        personality: String,
+        behaviour: String
+    ) {
+        prefs.edit()
+            .putString(KEY_ENTITY_TYPE, entityType.uppercase())
+            .putString(KEY_COMPANION_GENDER, gender.uppercase())
+            .putBoolean(KEY_KNOWS_IT_IS_AI, knowsItIsAi)
+            .putString(KEY_OPERA_PERSONALITY, personality.trim().ifBlank { "Cheerful & Playful" })
+            .putString(KEY_OPERA_BEHAVIOUR, behaviour.trim().ifBlank { "Natural Human Companion" })
+            .putBoolean(KEY_IDENTITY_CONFIGURED, true)
             .apply()
     }
 
