@@ -1267,21 +1267,22 @@ fun ExactComposerBar(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Right Action: Permanent Send Arrow (with blur circle background)
+        // Right Action: Permanent Send Arrow (with water/blur effect circle background, never solid white)
         Box(modifier = Modifier.padding(bottom = 2.dp)) {
             if (isGenerating) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(textCol)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.2f), CircleShape)
                         .clickable { onStop() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Stop,
                         contentDescription = "Stop",
-                        tint = if (isDarkTheme) ChatGptDarkBg else ChatGptLightBg,
+                        tint = textCol,
                         modifier = Modifier.size(18.dp)
                     )
                 }
