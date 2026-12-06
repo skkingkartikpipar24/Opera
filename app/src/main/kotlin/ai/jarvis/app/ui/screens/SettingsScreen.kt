@@ -181,6 +181,28 @@ fun SettingsScreen(
     var previewHudStatus by remember { mutableStateOf<String?>(null) }
     var customPersonalityPromptInput by remember { mutableStateOf(profile.customPersonalityPrompt) }
     var promptSavedStatus by remember { mutableStateOf<String?>(if (profile.customPersonalityPrompt.isBlank()) "Mandatory: Enter custom personality to use Opera" else null) }
+    
+    // App Icon Customizer state
+    val contextForAppIcon = LocalContext.current
+    val packageManager = contextForAppIcon.packageManager
+    val componentNameDefault = remember { android.content.ComponentName(contextForAppIcon, "ai.jarvis.app.MainActivity") }
+    val componentNamePurple = remember { android.content.ComponentName(contextForAppIcon, "ai.jarvis.app.MainActivityAliasPurple") }
+    val componentNameObsidian = remember { android.content.ComponentName(contextForAppIcon, "ai.jarvis.app.MainActivityAliasObsidian") }
+    val componentNameNeon = remember { android.content.ComponentName(contextForAppIcon, "ai.jarvis.app.MainActivityAliasNeon") }
+    var currentAppIconChoice by remember {
+        mutableStateOf(
+            when (packageManager.getComponentEnabledSetting(componentNamePurple)) {
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "Purple"
+                else -> when (packageManager.getComponentEnabledSetting(componentNameObsidian)) {
+                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "Obsidian"
+                    else -> when (packageManager.getComponentEnabledSetting(componentNameNeon)) {
+                        android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "Neon"
+                        else -> "Default"
+                    }
+                }
+            }
+        )
+    }
 
     // Background & System state
     var backgroundKeepAlive by remember { mutableStateOf(true) }
