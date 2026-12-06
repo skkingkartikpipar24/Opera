@@ -1153,7 +1153,6 @@ fun ExactComposerBar(
                 .size(36.dp)
                 .clip(CircleShape)
                 .background(if (isMediaMenuVisible) accentCol.copy(alpha = 0.2f) else composerBg)
-                .border(1.dp, if (isMediaMenuVisible) accentCol else lineCol, CircleShape)
                 .clickable { onToggleMediaMenu() },
             contentAlignment = Alignment.Center
         ) {
@@ -1173,7 +1172,6 @@ fun ExactComposerBar(
                 .weight(1f)
                 .clip(RoundedCornerShape(cornerDp))
                 .background(composerBg)
-                .border(1.dp, lineCol, RoundedCornerShape(cornerDp))
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
             // Attached Media Chip (if selected)
