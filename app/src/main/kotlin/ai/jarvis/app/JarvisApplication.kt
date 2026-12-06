@@ -18,7 +18,21 @@ class JarvisApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        ensureLauncherActivityEnabled()
         createNotificationChannels()
+    }
+
+    private fun ensureLauncherActivityEnabled() {
+        try {
+            val component = android.content.ComponentName(this, MainActivity::class.java)
+            if (packageManager.getComponentEnabledSetting(component) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                packageManager.setComponentEnabledSetting(
+                    component,
+                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    android.content.pm.PackageManager.DONT_KILL_APP
+                )
+            }
+        } catch (_: Exception) {}
     }
 
     private fun createNotificationChannels() {
