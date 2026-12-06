@@ -1046,6 +1046,27 @@ class ToolRegistry(context: Context) {
             )
         )
         registerAlias("send_whatsapp_file", "send_whatsapp_media")
+        register(
+            ToolDefinition(
+                name = "learn_all_installed_apps",
+                description = "Scans ALL installed apps on the user's phone, inspects their activities/deep-links/share capabilities, enriches top apps online, and generates opera_system/app_knowledge/*.json files for the entire device.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1
+            )
+        )
+        register(
+            ToolDefinition(
+                name = "share_media_to_app",
+                description = "Shares/sends any local file, image, audio, video, or PDF directly to any installed/learned app (e.g. Telegram, Instagram, Gmail, Drive, WhatsApp) via Android ACTION_SEND + MediaStore.",
+                category = ToolCategory.APPLICATIONS,
+                riskLevel = RiskLevel.LEVEL_2,
+                parameters = listOf(
+                    ToolParameter("app_name", "string", "Target app name or package (e.g. 'Telegram', 'Instagram', 'Gmail', 'WhatsApp')", isRequired = true),
+                    ToolParameter("file_query", "string", "File path, filename keyword, 'latest', or 'photo'/'audio'/'video'/'file'", isRequired = true),
+                    ToolParameter("caption", "string", "Optional text/caption to attach", isRequired = false)
+                )
+            )
+        )
     }
 
     private fun registerAlias(aliasName: String, canonicalName: String) {

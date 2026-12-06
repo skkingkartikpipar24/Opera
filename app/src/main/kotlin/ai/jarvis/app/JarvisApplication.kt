@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class JarvisApplication : Application() {
 
@@ -20,6 +23,11 @@ class JarvisApplication : Application() {
         instance = this
         ensureLauncherActivityEnabled()
         createNotificationChannels()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                ai.jarvis.app.selfmod.AppKnowledgeEngine.getInstance(this@JarvisApplication).learnAllInstalledApps(maxOnlineEnrich = 4)
+            } catch (_: Exception) {}
+        }
     }
 
     private fun ensureLauncherActivityEnabled() {
@@ -74,5 +82,26 @@ class LauncherRecoveryReceiver : android.content.BroadcastReceiver() {
                 android.content.pm.PackageManager.DONT_KILL_APP
             )
         } catch (_: Exception) {}
+    }
+}
+
+class PackageInstallReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: android.content.Intent?) {
+        val action = intent?.action ?: return
+        if (action != android.content.Intent.ACTION_PACKAGE_ADDED &&
+            action != android.content.Intent.ACTION_PACKAGE_REPLACED
+        ) return
+        val pkg = intent.data?.schemeSpecificPart?.takeIf { it.isNotBlank() } ?: return
+        if (pkg == context.packageName) return
+
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                ai.jarvis.app.selfmod.AppKnowledgeEngine.getInstance(context.applicationContext).learnApp(pkg)
+            } catch (_: Exception) {
+            } finally {
+                try { pendingResult.finish() } catch (_: Exception) {}
+            }
+        }
     }
 }

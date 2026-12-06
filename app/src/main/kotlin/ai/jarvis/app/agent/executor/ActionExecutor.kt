@@ -124,6 +124,8 @@ class ActionExecutor(val context: Context) {
                 "set_mic_state", "disable_mic", "enable_mic" -> executeSetMicState(toolName, arguments)
                 "learn_app", "analyze_app", "add_app_knowledge" -> executeLearnApp(arguments)
                 "list_learned_apps" -> executeListLearnedApps()
+                "learn_all_installed_apps" -> executeLearnAllInstalledApps()
+                "share_media_to_app" -> executeShareMediaToApp(arguments)
                 else -> ActionExecutionResult.failure(toolName, "Unknown tool executor handler: $toolName")
             }
         } catch (e: Exception) {
@@ -1585,5 +1587,43 @@ class ActionExecutor(val context: Context) {
             "- ${app.appName} (${app.packageName.ifBlank { "uninstalled" }}): ${app.features.size} features, ${app.clickFlows.size} click flows"
         }
         return ActionExecutionResult.success("list_learned_apps", "Learned Apps in OPERA System:\n$summary")
+    }
+
+    private suspend fun executeLearnAllInstalledApps(): ActionExecutionResult {
+        val summary = ai.jarvis.app.selfmod.AppKnowledgeEngine.getInstance(context).learnAllInstalledApps(maxOnlineEnrich = 8)
+        return ActionExecutionResult.success("learn_all_installed_apps", summary)
+    }
+
+    private fun executeShareMediaToApp(arguments: Map<String, Any?>): ActionExecutionResult {
+        val appName = (arguments["app_name"] ?: arguments["package_name"] ?: arguments["app"])?.toString()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: return ActionExecutionResult.failure("share_media_to_app", "Missing 'app_name'.")
+        val fileQuery = (arguments["file_query"] ?: arguments["file_path"] ?: arguments["query"])?.toString()?.trim() ?: "latest"
+        val caption = (arguments["caption"] ?: arguments["text"])?.toString() ?: ""
+
+        val res = ai.jarvis.app.device.intelligence.ApplicationResolutionEngine.getInstance(context).resolveRequestedApplication(appName)
+        val pkg = when (res) {
+            is ai.jarvis.app.device.intelligence.AppResolutionResult.Resolved -> res.app.packageName
+            is ai.jarvis.app.device.intelligence.AppResolutionResult.Ambiguous -> res.candidates.firstOrNull()?.packageName
+            is ai.jarvis.app.device.intelligence.AppResolutionResult.NotFound -> null
+        } ?: return ActionExecutionResult.failure("share_media_to_app", "App '$appName' not found on device.")
+
+        val media = ai.jarvis.app.whatsapp.WhatsAppIntegrationManager(context).resolveMediaForWhatsApp(fileQuery, "auto")
+            ?: return ActionExecutionResult.failure("share_media_to_app", "Could not find file/media matching '$fileQuery'.")
+
+        val (uri, mime, label) = media
+        return try {
+            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                setPackage(pkg)
+                type = mime
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                if (caption.isNotBlank()) putExtra(android.content.Intent.EXTRA_TEXT, caption)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            ActionExecutionResult.success("share_media_to_app", "Shared '$label' ($mime) directly to $appName ($pkg).")
+        } catch (e: Exception) {
+            ActionExecutionResult.failure("share_media_to_app", "Share to $appName failed: ${e.message}")
+        }
     }
 }

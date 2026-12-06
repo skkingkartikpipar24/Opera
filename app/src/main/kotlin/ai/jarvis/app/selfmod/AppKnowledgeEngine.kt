@@ -27,6 +27,7 @@ data class LearnedAppProfile(
     val features: List<String>,
     val clickFlows: Map<String, List<String>>,
     val deepLinks: List<String>,
+    val shareMimeTypes: List<String> = emptyList(),
     val updatedAtMillis: Long
 )
 
@@ -121,6 +122,10 @@ class AppKnowledgeEngine private constructor(private val context: Context) {
             } catch (_: Exception) {}
         }
 
+        val discoveredShareTypes = if (isInstalled && resolvedPkg.isNotBlank()) {
+            detectSupportedShareMimeTypes(resolvedPkg)
+        } else emptyList()
+
         // Step 2: Fetch online Play Store page snippet (best-effort)
         val playStoreSnippet = if (resolvedPkg.isNotBlank()) {
             fetchPlayStoreSnippet(resolvedPkg)
@@ -199,6 +204,7 @@ class AppKnowledgeEngine private constructor(private val context: Context) {
             features = features,
             clickFlows = clickFlows,
             deepLinks = mergedDeepLinks,
+            shareMimeTypes = discoveredShareTypes,
             updatedAtMillis = System.currentTimeMillis()
         )
 
@@ -400,6 +406,108 @@ class AppKnowledgeEngine private constructor(private val context: Context) {
         }
     }
 
+    private fun detectSupportedShareMimeTypes(packageName: String): List<String> {
+        val pm = context.packageManager
+        val types = listOf("text/plain", "image/*", "audio/*", "video/*", "application/pdf", "*/*")
+        val supported = mutableListOf<String>()
+        for (mime in types) {
+            try {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    setPackage(packageName)
+                }
+                if (pm.queryIntentActivities(intent, 0).isNotEmpty()) {
+                    supported.add(mime)
+                }
+            } catch (_: Exception) {}
+        }
+        return supported
+    }
+
+    /**
+     * Scans ALL launchable apps on the device and generates opera_system/app_knowledge/<pkg>.json
+     * for every app (metadata, exported activities, deep links, share MIME types), then enriches
+     * priority apps online in the background.
+     */
+    suspend fun learnAllInstalledApps(maxOnlineEnrich: Int = 6): String = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val resolveInfos = pm.queryIntentActivities(mainIntent, 0)
+            .distinctBy { it.activityInfo?.packageName }
+            .filter { it.activityInfo?.packageName != context.packageName }
+
+        var localCount = 0
+        val needsOnline = mutableListOf<String>()
+
+        for (ri in resolveInfos) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            val appName = ri.loadLabel(pm)?.toString()?.trim()?.ifBlank { pkg } ?: pkg
+            val slug = pkg.lowercase().replace(Regex("[^a-z0-9._-]+"), "_").trim('_')
+            val existingFile = File(knowledgeDir, "$slug.json")
+
+            if (!existingFile.exists()) {
+                var versionName = "unknown"
+                val activities = mutableListOf<String>()
+                val deepLinks = mutableListOf<String>()
+                try {
+                    val pkgInfo = pm.getPackageInfo(pkg, PackageManager.GET_ACTIVITIES)
+                    versionName = pkgInfo.versionName ?: "unknown"
+                    pkgInfo.activities?.filter { it.exported }?.take(15)?.forEach {
+                        activities.add(it.name.substringAfterLast("."))
+                    }
+                    listOf("https://", "http://", "market://details?id=$pkg", "tel:", "mailto:", "geo:0,0").forEach { u ->
+                        val i = Intent(Intent.ACTION_VIEW, Uri.parse(u)).setPackage(pkg)
+                        if (pm.queryIntentActivities(i, 0).isNotEmpty()) deepLinks.add(u)
+                    }
+                } catch (_: Exception) {}
+
+                val shareTypes = detectSupportedShareMimeTypes(pkg)
+                val autoFlows = linkedMapOf<String, List<String>>()
+                autoFlows["Open App"] = listOf("open_application('$appName')")
+                if (shareTypes.isNotEmpty()) {
+                    autoFlows["Share/Send Content"] = listOf("Use share_media_to_app(app_name='$appName', file_query='...') supporting ${shareTypes.joinToString(", ")}")
+                }
+                if (activities.isNotEmpty()) {
+                    autoFlows["Exported Screens"] = activities.take(6)
+                }
+
+                val profile = LearnedAppProfile(
+                    id = slug,
+                    appName = appName,
+                    packageName = pkg,
+                    versionName = versionName,
+                    isInstalled = true,
+                    summary = "$appName ($pkg v$versionName) installed on device.",
+                    latestUiLayout = "Analyzed locally via PackageManager (${activities.size} exported activities). Use live screen @(x,y) coords or call learn_app('$appName') for full online UI.",
+                    features = buildList {
+                        add("Launch $appName ($pkg)")
+                        if (shareTypes.isNotEmpty()) add("Direct Share/Send (${shareTypes.joinToString(", ")})")
+                        if (deepLinks.isNotEmpty()) add("Deep Links (${deepLinks.joinToString(", ")})")
+                        if (activities.isNotEmpty()) add("Activities: ${activities.take(5).joinToString(", ")}")
+                    },
+                    clickFlows = autoFlows,
+                    deepLinks = deepLinks,
+                    shareMimeTypes = shareTypes,
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+                saveProfile(profile)
+                localCount++
+                needsOnline.add(pkg)
+            }
+        }
+
+        // Enrich top priority/newly added apps online (bounded to avoid API quota spike)
+        var onlineEnriched = 0
+        for (pkg in needsOnline.take(maxOnlineEnrich)) {
+            try {
+                val res = learnApp(pkg)
+                if (res.ok) onlineEnriched++
+            } catch (_: Exception) {}
+        }
+
+        "Scanned ${resolveInfos.size} installed apps: $localCount new app profiles created in opera_system/app_knowledge/, $onlineEnriched enriched online."
+    }
+
     private fun saveProfile(profile: LearnedAppProfile) {
         val obj = JSONObject().apply {
             put("id", profile.id)
@@ -414,6 +522,7 @@ class AppKnowledgeEngine private constructor(private val context: Context) {
                 profile.clickFlows.forEach { (k, v) -> put(k, JSONArray(v)) }
             })
             put("deep_links", JSONArray(profile.deepLinks))
+            put("share_mime_types", JSONArray(profile.shareMimeTypes))
             put("updated_at", profile.updatedAtMillis)
         }
         File(knowledgeDir, "${profile.id}.json").writeText(obj.toString(2))
@@ -450,6 +559,12 @@ class AppKnowledgeEngine private constructor(private val context: Context) {
                         arr.optString(i).trim().takeIf { it.isNotBlank() }?.let { deepLinks.add(it) }
                     }
                 }
+                val shareTypes = mutableListOf<String>()
+                obj.optJSONArray("share_mime_types")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i).trim().takeIf { it.isNotBlank() }?.let { shareTypes.add(it) }
+                    }
+                }
                 LearnedAppProfile(
                     id = obj.optString("id", file.nameWithoutExtension),
                     appName = obj.optString("app_name", file.nameWithoutExtension),
@@ -461,6 +576,7 @@ class AppKnowledgeEngine private constructor(private val context: Context) {
                     features = features,
                     clickFlows = clickFlows,
                     deepLinks = deepLinks,
+                    shareMimeTypes = shareTypes,
                     updatedAtMillis = obj.optLong("updated_at", 0L)
                 )
             } catch (_: Exception) {
@@ -492,6 +608,9 @@ class AppKnowledgeEngine private constructor(private val context: Context) {
                 }
                 if (p.deepLinks.isNotEmpty()) {
                     appendLine("Deep Links: ${p.deepLinks.joinToString(", ")}")
+                }
+                if (p.shareMimeTypes.isNotEmpty()) {
+                    appendLine("Direct Share Support: ${p.shareMimeTypes.joinToString(", ")} (use share_media_to_app)")
                 }
             }
         }.trim()

@@ -319,7 +319,7 @@ class WhatsAppIntegrationManager(
         }
     }
 
-    private fun resolveMediaForWhatsApp(fileOrQuery: String, mediaType: String): Triple<Uri, String, String>? {
+    fun resolveMediaForWhatsApp(fileOrQuery: String, mediaType: String): Triple<Uri, String, String>? {
         val q = fileOrQuery.trim()
         val lower = q.lowercase()
 
