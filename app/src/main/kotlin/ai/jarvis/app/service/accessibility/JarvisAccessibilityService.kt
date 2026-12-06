@@ -136,9 +136,15 @@ class JarvisAccessibilityService : AccessibilityService() {
                                     val swBitmap = hwBitmap?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
                                     hwBuffer.close()
                                     if (swBitmap != null) {
+                                        val maxW = 640
+                                        val scaled = if (swBitmap.width > maxW) {
+                                            val targetH = (swBitmap.height * (maxW.toFloat() / swBitmap.width)).toInt().coerceAtLeast(1)
+                                            android.graphics.Bitmap.createScaledBitmap(swBitmap, maxW, targetH, true)
+                                        } else swBitmap
                                         val bos = java.io.ByteArrayOutputStream()
-                                        swBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, bos)
+                                        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, bos)
                                         val base64 = android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP)
+                                        if (scaled !== swBitmap) scaled.recycle()
                                         swBitmap.recycle()
                                         if (cont.isActive) cont.resume(base64, null)
                                     } else {

@@ -87,6 +87,26 @@ class AgentOrchestrator(
     val multiTaskCoordinator: MultiTaskCoordinator = MultiTaskCoordinator(context, notifEngine, deviceEngine)
     private val orchestratorScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
+    companion object {
+        private val pastScreenViews = ArrayDeque<String>()
+        private fun recordScreenView(appName: String, summary: String) {
+            val clean = summary.replace("\n", " ").take(260)
+            val entry = "$appName -> $clean"
+            synchronized(pastScreenViews) {
+                if (pastScreenViews.lastOrNull() != entry) {
+                    if (pastScreenViews.size >= 5) pastScreenViews.removeFirst()
+                    pastScreenViews.addLast(entry)
+                }
+            }
+        }
+        private fun getPastScreenMemoryText(): String {
+            synchronized(pastScreenViews) {
+                if (pastScreenViews.isEmpty()) return ""
+                return pastScreenViews.mapIndexed { idx, s -> "${idx + 1}) $s" }.joinToString("\n")
+            }
+        }
+    }
+
     suspend fun processUserTurn(
         userInput: String,
         history: List<MessageEntity>,
@@ -203,10 +223,18 @@ class AgentOrchestrator(
                 cleanLower.contains("kya dikh raha") || cleanLower.contains("kya chal raha") ||
                 cleanLower.contains("screen dekho") || cleanLower.contains("dikh raha hai") ||
                 cleanLower.contains("yeh kya hai") || cleanLower.contains("ye kya hai")
+        val isScreenInteractionQuery = cleanLower.contains("click") || cleanLower.contains("tap") ||
+                cleanLower.contains("dabao") || cleanLower.contains("daba") ||
+                cleanLower.contains("scroll") || cleanLower.contains("button") ||
+                cleanLower.contains("icon") || cleanLower.contains("screen") ||
+                cleanLower.contains("yahan") || cleanLower.contains("is par") ||
+                cleanLower.contains("likho") || cleanLower.contains("type") ||
+                cleanLower.contains("send") || cleanLower.contains("bhejo") ||
+                cleanLower.contains("download") || cleanLower.contains("save") ||
+                cleanLower.contains("kholo") || cleanLower.contains("open")
 
-        if (effectiveMediaItems.isNullOrEmpty() && isVisualQuery && JarvisAccessibilityService.instance != null) {
+        if (effectiveMediaItems.isNullOrEmpty() && (isVisualQuery || isScreenInteractionQuery) && JarvisAccessibilityService.instance != null) {
             try {
-                ai.jarvis.app.floating.LiveCaptionManager.onProgress(15, "Capturing screen...")
                 val base64Jpeg = JarvisAccessibilityService.captureScreenAsBase64JpegSuspend()
                 if (!base64Jpeg.isNullOrBlank()) {
                     effectiveMediaItems = listOf(
@@ -222,6 +250,9 @@ class AgentOrchestrator(
             }
         }
 
+        val dm = context.resources.displayMetrics
+        val screenDims = "${dm.widthPixels}x${dm.heightPixels}"
+
         fun buildScreenContextSnippet(): String {
             if (!profile.screenAwarenessEnabled) return ""
             val a11y = JarvisAccessibilityService.instance
@@ -231,12 +262,15 @@ class AgentOrchestrator(
             return try {
                 val sc = JarvisAccessibilityService.getCurrentScreenContext()
                 if (sc.isExcluded) {
-                    "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE and WORKING right now (ignore any older chat messages saying it was off). Current Screen: Protected privacy app]"
+                    "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE ($screenDims). Current Screen: Protected privacy app]"
                 } else {
-                    "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE and WORKING right now (ignore any older chat messages saying it was off). You CAN click (with click_screen_element or click_coordinates using @(x,y) coords), type with enter_screen_text, and send with submit_screen_input. Live Screen -> App: ${sc.friendlyAppName} | ${sc.summaryText.take(1600)}]"
+                    recordScreenView(sc.friendlyAppName, sc.summaryText)
+                    val pastMem = getPastScreenMemoryText()
+                    val memBlock = if (pastMem.isNotBlank()) " | Past Screen Views:\n$pastMem" else ""
+                    "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE ($screenDims). Match icons visually + use @(x,y) coords with click_coordinates or click_screen_element. Live Screen -> App: ${sc.friendlyAppName} | ${sc.summaryText.take(1800)}$memBlock]"
                 }
             } catch (_: Exception) {
-                "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE and WORKING right now.]"
+                "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE ($screenDims).]"
             }
         }
 
@@ -531,13 +565,14 @@ class AgentOrchestrator(
                     )
                 }
                 if (launchedApp) {
-                    kotlinx.coroutines.delay(1600L)
+                    kotlinx.coroutines.delay(650L)
                 } else if (hadUiMutation) {
-                    kotlinx.coroutines.delay(750L)
+                    kotlinx.coroutines.delay(220L)
                 }
 
-                // Refresh live screen context and capture visual frame if inspect_screen or click failed
-                val needsVisualStepCapture = stepToolCalls.any { it.name == "inspect_screen" || it.name == "read_screen" } ||
+                // Always capture fresh live visual screen frame after any UI/app mutation so OPERA sees exact icons & layout with zero delay
+                val needsVisualStepCapture = launchedApp || hadUiMutation ||
+                    stepToolCalls.any { it.name == "inspect_screen" || it.name == "read_screen" || it.name == "open_deep_link" } ||
                     (lastToolExecution != null && !lastToolExecution!!.success)
                 stepMediaItems = if (needsVisualStepCapture && JarvisAccessibilityService.instance != null) {
                     try {
