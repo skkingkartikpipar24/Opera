@@ -407,7 +407,7 @@ class AgentOrchestrator(
                 append("\n\n[Available User Image: A user-attached image is saved locally; if asked to set an image/photo as chat background/wallpaper, call apply_live_ui_customization(chat_background_image='latest').]")
             }
             if (effectiveMediaItems != null && effectiveMediaItems.any { it.displayName == "Live Screen Capture" }) {
-                append("\n\n[Live Screen Frame Captured: Inspect this visual screen image in full detail along with the UI context.]")
+                append("\n\n[Live Screen Frame Captured: Image is 1:1 exact pixel resolution ($screenDims). Use exact @(x,y) coords from Live Screen nodes, or exact pixel coords within $screenDims (pass coord_space='normalized_1000' only if using 0..1000 scale).]")
             }
             if (initialScreenSnippet.isNotBlank()) {
                 append("\n\n$initialScreenSnippet")

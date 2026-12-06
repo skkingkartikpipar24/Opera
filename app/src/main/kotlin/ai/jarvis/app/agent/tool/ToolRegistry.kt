@@ -461,8 +461,9 @@ class ToolRegistry(context: Context) {
                 riskLevel = RiskLevel.LEVEL_2,
                 requiredSpecialAccess = "ACCESSIBILITY",
                 parameters = listOf(
-                    ToolParameter("x", "number", "X coordinate on screen in pixels"),
-                    ToolParameter("y", "number", "Y coordinate on screen in pixels")
+                    ToolParameter("x", "number", "X coordinate on screen in pixels (or 0..1000 if coord_space='normalized_1000')"),
+                    ToolParameter("y", "number", "Y coordinate on screen in pixels (or 0..1000 if coord_space='normalized_1000')"),
+                    ToolParameter("coord_space", "string", "Coordinate space: 'screen_px' (default) or 'normalized_1000'", isRequired = false)
                 )
             )
         )

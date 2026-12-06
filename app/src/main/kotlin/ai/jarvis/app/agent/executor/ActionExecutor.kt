@@ -706,13 +706,37 @@ class ActionExecutor(val context: Context) {
         if (!JarvisAccessibilityService.isRunning.value) {
             return ActionExecutionResult.failure("click_coordinates", "Boss, phone Settings se OPERA Accessibility service on kar lijiye na 🌸")
         }
-        val x = (arguments["x"] as? Number)?.toFloat() ?: arguments["x"]?.toString()?.toFloatOrNull() ?: 540f
-        val y = (arguments["y"] as? Number)?.toFloat() ?: arguments["y"]?.toString()?.toFloatOrNull() ?: 1200f
+        val rawX = (arguments["x"] as? Number)?.toFloat() ?: arguments["x"]?.toString()?.toFloatOrNull() ?: 540f
+        val rawY = (arguments["y"] as? Number)?.toFloat() ?: arguments["y"]?.toString()?.toFloatOrNull() ?: 1200f
+        val coordSpace = arguments["coord_space"]?.toString()?.lowercase()?.trim() ?: "screen_px"
+
+        val (realW, realH) = try {
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                val b = wm.maximumWindowMetrics.bounds
+                b.width().toFloat() to b.height().toFloat()
+            } else {
+                val dm = android.util.DisplayMetrics()
+                @Suppress("DEPRECATION")
+                wm.defaultDisplay.getRealMetrics(dm)
+                dm.widthPixels.toFloat() to dm.heightPixels.toFloat()
+            }
+        } catch (_: Exception) {
+            val dm = context.resources.displayMetrics
+            dm.widthPixels.toFloat() to dm.heightPixels.toFloat()
+        }
+
+        val (x, y) = when {
+            coordSpace == "normalized_1000" -> (rawX / 1000f) * realW to (rawY / 1000f) * realH
+            rawX in 0f..1f && rawY in 0f..1f -> rawX * realW to rawY * realH
+            else -> rawX to rawY
+        }
+
         val ok = JarvisAccessibilityService.clickCoordinates(x, y)
         return if (ok) {
-            ActionExecutionResult.success("click_coordinates", "Screen touched at ($x, $y)")
+            ActionExecutionResult.success("click_coordinates", "Screen touched at (${x.toInt()}, ${y.toInt()}) on ${realW.toInt()}x${realH.toInt()}")
         } else {
-            ActionExecutionResult.failure("click_coordinates", "Failed to touch screen at ($x, $y)")
+            ActionExecutionResult.failure("click_coordinates", "Failed to touch screen at (${x.toInt()}, ${y.toInt()})")
         }
     }
 
