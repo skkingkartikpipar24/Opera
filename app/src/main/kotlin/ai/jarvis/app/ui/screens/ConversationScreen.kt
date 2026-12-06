@@ -1267,7 +1267,7 @@ fun ExactComposerBar(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Right Action: Send Arrow OR Headphones Icon (Matching Screen 2 & 3)
+        // Right Action: Permanent Send Arrow (with blur circle background)
         Box(modifier = Modifier.padding(bottom = 2.dp)) {
             if (isGenerating) {
                 Box(
@@ -1285,7 +1285,7 @@ fun ExactComposerBar(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-            } else if (isReadyToSend) {
+            } else {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -1298,24 +1298,6 @@ fun ExactComposerBar(
                     Icon(
                         imageVector = Icons.Default.ArrowUpward,
                         contentDescription = "Send",
-                        tint = textCol,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            } else {
-                // Headphones Voice Mode Button (Matching Screen 2)
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(composerBg)
-                        .border(1.dp, lineCol, CircleShape)
-                        .clickable { onMicClick() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Headphones,
-                        contentDescription = "Voice Mode",
                         tint = textCol,
                         modifier = Modifier.size(20.dp)
                     )
