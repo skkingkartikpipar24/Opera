@@ -333,6 +333,8 @@ class AgentOrchestrator(
             cleanLower.contains("badlo") || cleanLower.contains("update") ||
             cleanLower.contains("upgrade") || cleanLower.contains("improve") ||
             cleanLower.contains("fix") || cleanLower.contains("customize") ||
+            cleanLower.contains("develop") || cleanLower.contains("create") ||
+            cleanLower.contains("implement") || cleanLower.contains("make") ||
             cleanLower.contains("move") || cleanLower.contains("shift") ||
             cleanLower.contains("daal") || cleanLower.contains("lagao")
         val isThemeOnlyRequest = (cleanLower.contains("color") || cleanLower.contains("colour") ||
@@ -343,8 +345,10 @@ class AgentOrchestrator(
             cleanLower.contains("menu") || cleanLower.contains("feature") ||
             cleanLower.contains("code") || cleanLower.contains("move") ||
             cleanLower.contains("shift"))
-        val isReadOnlyInspection = Regex("""(?i)\b(check|list|show|view|inspect|read|search|find|status|tool|tools|toool|dekho|batao|dikhao)\b""").containsMatchIn(cleanLower) &&
+        val isReadOnlyInspection = isEditPanelMode &&
+            Regex("""(?i)^(check|list|show|view|inspect|read|search|find|status)\b|\b(tool|tools|toool|status)\b""").containsMatchIn(cleanLower) &&
             !hasModAction &&
+            !cleanLower.contains("feature") &&
             !cleanLower.contains("build") &&
             !cleanLower.contains("install") &&
             !cleanLower.contains("commit") &&
@@ -359,7 +363,7 @@ class AgentOrchestrator(
                 if (isReadOnlyInspection) {
                     append("\n\n[EDIT PANEL WORK-ONLY MODE - INSPECT/CHECK ONLY]: Do NOT chat, flirt, or make small talk. The user only wants to check/list/inspect tools, capabilities, status, or code. Do NOT edit files, do NOT commit, and do NOT trigger cloud build or APK install! Directly inspect/list the requested tools or code (using your known capabilities / opera_system_files / cloud_search_code / cloud_read_file only if needed) and output a concise technical report.")
                 } else {
-                    append("\n\n[EDIT PANEL WORK-ONLY MODE]: Do NOT chat, flirt, or make small talk. Only execute the requested system/app customization directly using cloud_search_code -> cloud_read_file -> cloud_edit_file (pre-tested automatically before commit) -> cloud_build_status(wait=true) -> cloud_download_and_install_apk(wait=true), and output concise technical status.")
+                    append("\n\n[EDIT PANEL WORK-ONLY MODE]: Do NOT chat, flirt, say 'Boss', or use emojis. GitHub Cloud Self-Build is ALREADY configured (${ghCloudConfig.owner}/${ghCloudConfig.repo}). NEVER call dev_bridge_* tools. Only execute the requested system/app customization directly using cloud_search_code -> cloud_read_file -> cloud_edit_file/cloud_write_file (pre-tested automatically before commit) -> cloud_build_status(wait=true) -> cloud_download_and_install_apk(wait=true), and output concise technical status.")
                 }
             }
             if (isPoseStudioRequest) {
