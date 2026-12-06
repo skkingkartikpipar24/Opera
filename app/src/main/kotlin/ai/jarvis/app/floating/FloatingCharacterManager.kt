@@ -43,11 +43,11 @@ class FloatingCharacterManager private constructor(private val context: Context)
     private val _posesVersion = MutableStateFlow(0)
     val posesVersion: StateFlow<Int> = _posesVersion.asStateFlow()
 
-    private val _characterScale = MutableStateFlow(prefs.getFloat(KEY_CHAR_SCALE, 1.0f).coerceIn(0.55f, 2.2f))
+    private val _characterScale = MutableStateFlow(prefs.getFloat(KEY_CHAR_SCALE, 1.0f).coerceIn(0.30f, 2.2f))
     val characterScale: StateFlow<Float> = _characterScale.asStateFlow()
 
     fun setCharacterScale(scale: Float) {
-        val clamped = scale.coerceIn(0.55f, 2.2f)
+        val clamped = scale.coerceIn(0.30f, 2.2f)
         prefs.edit().putFloat(KEY_CHAR_SCALE, clamped).apply()
         _characterScale.value = clamped
     }
