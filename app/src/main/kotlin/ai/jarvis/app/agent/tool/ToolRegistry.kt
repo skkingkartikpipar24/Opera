@@ -62,6 +62,17 @@ class ToolRegistry(context: Context) {
                 )
             )
         )
+        register(
+            ToolDefinition(
+                name = "create_image",
+                description = "Generates and creates stunning AI images based on a descriptive text prompt.",
+                category = ToolCategory.APPLICATIONS,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("prompt", "string", "Detailed description of the image to generate", isRequired = true)
+                )
+            )
+        )
 
         // ENVIRONMENTAL AUDIO & MUSIC INTELLIGENCE (Step 5.2)
         register(
