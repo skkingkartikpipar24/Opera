@@ -293,8 +293,10 @@ class JarvisAccessibilityService : AccessibilityService() {
                     ai.jarvis.app.companion.ProactiveScreenCoPilotEngine.getInstance(this).onScreenTransition(pkg, cls)
                 }
             },
-            onContentChanged = { _ ->
-                // Keep repository context refreshed
+            onContentChanged = { pkg ->
+                if (pkg != null) {
+                    ai.jarvis.app.companion.ProactiveScreenCoPilotEngine.getInstance(this).onScreenContentChanged(pkg)
+                }
             }
         )
 

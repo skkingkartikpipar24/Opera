@@ -741,6 +741,7 @@ class AgentOrchestrator(
         }
 
         if (didRunTools) {
+            ai.jarvis.app.companion.ProactiveScreenCoPilotEngine.getInstance(context).markRecentAgentActivity()
             ai.jarvis.app.floating.LiveCaptionManager.onProgress(100, "Complete")
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
                 kotlinx.coroutines.delay(2200L)
