@@ -802,29 +802,13 @@ fun ExactAssistantMessageItem(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
     ) {
-        // Assistant Label Row
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OpenAiGearLogo(size = 20.dp, tint = accentCol)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = appTitle,
-                color = textCol,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Message Body
+        // Message Body (Assistant Label Row and Gear Icon removed as requested)
         Text(
             text = message.text,
             color = textCol,
             fontSize = 14.sp,
             lineHeight = 22.sp,
-            modifier = Modifier.padding(start = 28.dp)
+            modifier = Modifier.padding(start = 4.dp)
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -832,7 +816,7 @@ fun ExactAssistantMessageItem(
         // Action Icons
         Row(
             modifier = Modifier
-                .padding(start = 28.dp)
+                .padding(start = 4.dp)
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
