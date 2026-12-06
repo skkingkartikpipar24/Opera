@@ -55,11 +55,43 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
         }
 
+        private fun getAllNonSelfWindowRoots(): List<AccessibilityNodeInfo> {
+            val service = instance ?: return emptyList()
+            val roots = mutableListOf<AccessibilityNodeInfo>()
+            try {
+                service.windows
+                    ?.sortedByDescending { it.layer }
+                    ?.forEach { w ->
+                        val r = w.root
+                        if (r != null && (r.packageName?.toString() != service.packageName || ai.jarvis.app.MainActivity.isActivityVisible)) {
+                            roots.add(r)
+                        }
+                    }
+            } catch (_: Exception) {}
+            if (roots.isEmpty()) {
+                getActiveWindowRoot()?.let { roots.add(it) }
+            }
+            return roots
+        }
+
         fun getCurrentScreenContext(): ScreenContext {
-            val root = getActiveWindowRoot()
-            val pkg = root?.packageName?.toString() ?: AccessibilityStateRepository.currentAppPackage.value
+            val roots = getAllNonSelfWindowRoots()
+            val primaryRoot = roots.firstOrNull() ?: getActiveWindowRoot()
+            val pkg = primaryRoot?.packageName?.toString() ?: AccessibilityStateRepository.currentAppPackage.value
             val act = AccessibilityStateRepository.currentActivityName.value
-            return contextProvider.extractScreenContext(root, pkg, act)
+            val baseCtx = contextProvider.extractScreenContext(primaryRoot, pkg, act)
+            if (roots.size <= 1) return baseCtx
+
+            // Merge any overlay/dialog/popup windows (e.g. Play Store "Download large app? OK", permission dialogs, bottom sheets)
+            val extraSummaries = roots.drop(1).mapNotNull { extraRoot ->
+                val extraPkg = extraRoot.packageName?.toString() ?: pkg
+                val extraCtx = contextProvider.extractScreenContext(extraRoot, extraPkg, act)
+                if (extraCtx.summaryText.isNotBlank() && !extraCtx.isExcluded) extraCtx.summaryText else null
+            }
+            if (extraSummaries.isEmpty()) return baseCtx
+            return baseCtx.copy(
+                summaryText = (baseCtx.summaryText + "\n[Overlay / Popup Window]:\n" + extraSummaries.joinToString("\n")).trim()
+            )
         }
 
         fun performAction(actionName: String): Boolean {
@@ -83,19 +115,20 @@ class JarvisAccessibilityService : AccessibilityService() {
         }
 
         fun clickNodeByText(targetText: String): Boolean {
-            val service = instance ?: return false
-            val root = service.rootInActiveWindow ?: return false
-            val nodes = root.findAccessibilityNodeInfosByText(targetText)
-            for (node in nodes) {
-                if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    return true
-                }
-                var p = node.parent
-                while (p != null) {
-                    if (p.isClickable && p.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            val roots = getAllNonSelfWindowRoots()
+            for (root in roots) {
+                val nodes = root.findAccessibilityNodeInfosByText(targetText)
+                for (node in nodes) {
+                    if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                         return true
                     }
-                    p = p.parent
+                    var p = node.parent
+                    while (p != null) {
+                        if (p.isClickable && p.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                            return true
+                        }
+                        p = p.parent
+                    }
                 }
             }
             return false

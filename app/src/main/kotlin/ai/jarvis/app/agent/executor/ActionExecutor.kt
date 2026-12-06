@@ -126,6 +126,7 @@ class ActionExecutor(val context: Context) {
                 "list_learned_apps" -> executeListLearnedApps()
                 "learn_all_installed_apps" -> executeLearnAllInstalledApps()
                 "share_media_to_app" -> executeShareMediaToApp(arguments)
+                "confirm_screen_popup" -> executeConfirmScreenPopup(arguments)
                 else -> ActionExecutionResult.failure(toolName, "Unknown tool executor handler: $toolName")
             }
         } catch (e: Exception) {
@@ -1625,5 +1626,24 @@ class ActionExecutor(val context: Context) {
         } catch (e: Exception) {
             ActionExecutionResult.failure("share_media_to_app", "Share to $appName failed: ${e.message}")
         }
+    }
+
+    private fun executeConfirmScreenPopup(arguments: Map<String, Any?>): ActionExecutionResult {
+        val preferred = arguments["preferred_button"]?.toString()?.trim()?.takeIf { it.isNotBlank() }
+        val candidates = buildList {
+            if (preferred != null) add(preferred)
+            addAll(listOf(
+                "OK", "Ok", "Download now", "Download over any network", "Download",
+                "Allow", "While using the app", "Continue", "Got it", "Accept",
+                "Confirm", "Proceed", "Yes", "Install", "Done"
+            ))
+        }.distinct()
+
+        for (label in candidates) {
+            if (ai.jarvis.app.service.accessibility.JarvisAccessibilityService.clickNodeByText(label)) {
+                return ActionExecutionResult.success("confirm_screen_popup", "Clicked popup confirmation button: '$label'")
+            }
+        }
+        return ActionExecutionResult.failure("confirm_screen_popup", "No standard popup confirmation button found on screen.")
     }
 }

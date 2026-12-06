@@ -104,21 +104,83 @@ class AccessibilityActionExecutor(private val serviceProvider: () -> Accessibili
 
     fun clickCoordinates(x: Float, y: Float): Boolean {
         val service = serviceProvider() ?: return false
+
+        // Compute true physical screen bounds so bottom-screen taps (dialogs, nav bar area, OK buttons) never fail out-of-bounds
+        val (maxW, maxH) = getRealScreenSize(service)
+        val safeX = x.coerceIn(2f, (maxW - 3).toFloat().coerceAtLeast(2f))
+        val safeY = y.coerceIn(2f, (maxH - 3).toFloat().coerceAtLeast(2f))
+
         val path = Path().apply {
-            moveTo(x, y)
+            moveTo(safeX, safeY)
         }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 100))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 85))
             .build()
 
-        return try {
-            service.dispatchGesture(gesture, object : AccessibilityService.GestureResultCallback() {
+        var dispatched = false
+        try {
+            val mainHandler = Handler(Looper.getMainLooper())
+            dispatched = service.dispatchGesture(gesture, object : AccessibilityService.GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {}
-                override fun onCancelled(gestureDescription: GestureDescription?) {}
-            }, null)
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    // Fallback: try semantic ACTION_CLICK on clickable node containing (safeX, safeY)
+                    tryClickNodeAt(service, safeX.toInt(), safeY.toInt())
+                }
+            }, mainHandler)
         } catch (_: Exception) {
-            false
+            dispatched = false
         }
+
+        if (!dispatched) {
+            return tryClickNodeAt(service, safeX.toInt(), safeY.toInt())
+        }
+        return true
+    }
+
+    private fun getRealScreenSize(service: AccessibilityService): Pair<Int, Int> {
+        return try {
+            val wm = service.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                val b = wm.maximumWindowMetrics.bounds
+                b.width() to b.height()
+            } else {
+                val dm = android.util.DisplayMetrics()
+                @Suppress("DEPRECATION")
+                wm.defaultDisplay.getRealMetrics(dm)
+                dm.widthPixels to dm.heightPixels
+            }
+        } catch (_: Exception) {
+            val dm = service.resources.displayMetrics
+            dm.widthPixels to dm.heightPixels
+        }
+    }
+
+    private fun tryClickNodeAt(service: AccessibilityService, x: Int, y: Int): Boolean {
+        val roots = mutableListOf<AccessibilityNodeInfo>()
+        try {
+            service.windows?.sortedByDescending { it.layer }?.forEach { it.root?.let { r -> roots.add(r) } }
+        } catch (_: Exception) {}
+        if (roots.isEmpty()) service.rootInActiveWindow?.let { roots.add(it) }
+
+        var bestNode: AccessibilityNodeInfo? = null
+        var bestArea = Int.MAX_VALUE
+        val rect = Rect()
+
+        fun scan(node: AccessibilityNodeInfo) {
+            node.getBoundsInScreen(rect)
+            if (rect.contains(x, y) && node.isClickable) {
+                val area = rect.width() * rect.height()
+                if (area in 1 until bestArea) {
+                    bestArea = area
+                    bestNode = node
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { scan(it) }
+            }
+        }
+        roots.forEach { scan(it) }
+        return bestNode?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
     fun swipe(startX: Float, startY: Float, endX: Float, endY: Float, durationMs: Long = 300): Boolean {

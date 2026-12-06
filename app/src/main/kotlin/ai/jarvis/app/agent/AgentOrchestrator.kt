@@ -275,8 +275,21 @@ class AgentOrchestrator(
             }
         }
 
-        val dm = context.resources.displayMetrics
-        val screenDims = "${dm.widthPixels}x${dm.heightPixels}"
+        val screenDims = try {
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                val b = wm.maximumWindowMetrics.bounds
+                "${b.width()}x${b.height()}"
+            } else {
+                val dm = android.util.DisplayMetrics()
+                @Suppress("DEPRECATION")
+                wm.defaultDisplay.getRealMetrics(dm)
+                "${dm.widthPixels}x${dm.heightPixels}"
+            }
+        } catch (_: Exception) {
+            val dm = context.resources.displayMetrics
+            "${dm.widthPixels}x${dm.heightPixels}"
+        }
 
         fun buildScreenContextSnippet(): String {
             if (!profile.screenAwarenessEnabled) return ""
@@ -292,7 +305,7 @@ class AgentOrchestrator(
                     recordScreenView(sc.friendlyAppName, sc.summaryText)
                     val pastMem = getPastScreenMemoryText()
                     val memBlock = if (pastMem.isNotBlank()) " | Past Screen Views:\n$pastMem" else ""
-                    "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE ($screenDims). Match icons visually + use @(x,y) coords with click_coordinates or click_screen_element. Live Screen -> App: ${sc.friendlyAppName} | ${sc.summaryText.take(3600)}$memBlock]"
+                    "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE ($screenDims). Match icons visually + use @(x,y) coords with click_coordinates or click_screen_element (even at bottom of screen). After tapping Install/Download/Update/Send, ALWAYS check [Overlay / Popup Window] or bottom dialogs for 'OK' / 'Download now' / 'Allow' / 'Continue' (or call confirm_screen_popup) and tap it! Live Screen -> App: ${sc.friendlyAppName} | ${sc.summaryText.take(3600)}$memBlock]"
                 }
             } catch (_: Exception) {
                 "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE ($screenDims).]"

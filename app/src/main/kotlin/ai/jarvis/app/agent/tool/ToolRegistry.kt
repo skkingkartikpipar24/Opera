@@ -1067,6 +1067,17 @@ class ToolRegistry(context: Context) {
                 )
             )
         )
+        register(
+            ToolDefinition(
+                name = "confirm_screen_popup",
+                description = "Automatically scans all active/overlay windows (including Play Store 'Download large app over mobile network -> OK', permission prompts, bottom sheets) and clicks confirmation buttons like 'OK', 'Download now', 'Allow', 'Continue', 'Got it', 'Accept', 'Confirm'.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("preferred_button", "string", "Optional preferred button label e.g. 'OK', 'Download now', 'Allow'", isRequired = false)
+                )
+            )
+        )
     }
 
     private fun registerAlias(aliasName: String, canonicalName: String) {
