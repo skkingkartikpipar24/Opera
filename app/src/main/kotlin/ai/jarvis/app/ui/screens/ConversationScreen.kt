@@ -1249,19 +1249,6 @@ fun ExactComposerBar(
                         maxLines = 6
                     )
                 }
-
-                // Mic Icon inside input
-                IconButton(
-                    onClick = onMicClick,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Mic,
-                        contentDescription = "Mic",
-                        tint = if (isListening) accentCol else mutedCol,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
         }
 
