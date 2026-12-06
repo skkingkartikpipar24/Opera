@@ -353,12 +353,21 @@ class AgentOrchestrator(
             !cleanLower.contains("install") &&
             !cleanLower.contains("commit") &&
             !cleanLower.contains("push")
-        val isSelfModRequest = !isPoseStudioRequest && !isReadOnlyInspection && (isEditPanelMode || (mentionsOperaSelf && hasModAction && (!mentionsExternalTask || cleanLower.contains("github") || cleanLower.contains("source code"))))
-        val isCodeSelfModRequest = !isReadOnlyInspection && (isEditPanelMode || (isSelfModRequest && !isThemeOnlyRequest))
+        val isLearnAppRequest = !isEditPanelMode && (
+            Regex("""(?i)\b(learn\s+app|analyze\s+app|add\s+app\b|app\s+learn|app\s+seekh|system\s+me\s+add)\b""").containsMatchIn(cleanLower) ||
+            (cleanLower.contains("online details") && cleanLower.contains("ui"))
+        )
+        val isSelfModRequest = !isPoseStudioRequest && !isLearnAppRequest && !isReadOnlyInspection && (isEditPanelMode || (mentionsOperaSelf && hasModAction && (!mentionsExternalTask || cleanLower.contains("github") || cleanLower.contains("source code"))))
+        val isCodeSelfModRequest = !isLearnAppRequest && !isReadOnlyInspection && (isEditPanelMode || (isSelfModRequest && !isThemeOnlyRequest))
 
         val initialScreenSnippet = buildScreenContextSnippet()
+        val relevantAppKnowledge = ai.jarvis.app.selfmod.AppKnowledgeEngine.getInstance(context)
+            .let { engine -> engine.formatPromptContext(engine.findRelevantKnowledge("$userInput $initialScreenSnippet")) }
         var currentTurnPrompt = buildString {
             append(userInput)
+            if (isLearnAppRequest) {
+                append("\n\n[SYSTEM DIRECTIVE - LEARN APP]: The user wants you to check an app on the device, search its online details & latest UI, analyze all clicks/features, and save it to OPERA's system. Call `learn_app(app_name=...)` RIGHT NOW! Do NOT call GitHub cloud build tools.")
+            }
             if (isEditPanelMode) {
                 if (isReadOnlyInspection) {
                     append("\n\n[EDIT PANEL WORK-ONLY MODE - INSPECT/CHECK ONLY]: Do NOT chat, flirt, or make small talk. The user only wants to check/list/inspect tools, capabilities, status, or code. Do NOT edit files, do NOT commit, and do NOT trigger cloud build or APK install! Directly inspect/list the requested tools or code (using your known capabilities / opera_system_files / cloud_search_code / cloud_read_file only if needed) and output a concise technical report.")
@@ -389,6 +398,9 @@ class AgentOrchestrator(
             }
             if (initialScreenSnippet.isNotBlank()) {
                 append("\n\n$initialScreenSnippet")
+            }
+            if (relevantAppKnowledge.isNotBlank()) {
+                append("\n\n$relevantAppKnowledge")
             }
         }
 

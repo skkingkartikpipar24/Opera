@@ -642,6 +642,15 @@ class OperaSystemFileManager private constructor(private val context: Context) {
             aliases.forEach { (k, v) -> sb.appendLine("- '$k' -> $v") }
         }
 
+        val learnedApps = AppKnowledgeEngine.getInstance(context).listLearnedApps()
+        if (learnedApps.isNotEmpty()) {
+            sb.appendLine()
+            sb.appendLine("LEARNED APP KNOWLEDGE (opera_system/app_knowledge/):")
+            learnedApps.forEach { app ->
+                sb.appendLine("- ${app.appName} (${app.packageName.ifBlank { "not installed" }}): ${app.features.take(4).joinToString(", ")}")
+            }
+        }
+
         val patches = loadCommandPatches()
         if (patches.isNotEmpty()) {
             sb.appendLine()

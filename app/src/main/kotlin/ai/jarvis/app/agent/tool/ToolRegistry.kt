@@ -1012,6 +1012,25 @@ class ToolRegistry(context: Context) {
                 )
             )
         )
+        register(
+            ToolDefinition(
+                name = "learn_app",
+                description = "Checks an app on the device, searches its online details and latest Android UI layout, analyzes all click flows/features/deep-links, and saves it permanently into OPERA's system (opera_system/app_knowledge/) so OPERA can use the complete app without any issue.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("app_name", "string", "Name or package name of the app to learn (e.g. 'Play Store', 'WhatsApp', 'Instagram')", isRequired = true)
+                )
+            )
+        )
+        register(
+            ToolDefinition(
+                name = "list_learned_apps",
+                description = "Lists all apps that OPERA has already analyzed and saved in opera_system/app_knowledge/ along with their features and click flows.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1
+            )
+        )
     }
 
     private fun registerAlias(aliasName: String, canonicalName: String) {

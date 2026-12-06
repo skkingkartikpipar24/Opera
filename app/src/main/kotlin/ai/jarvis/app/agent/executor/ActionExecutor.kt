@@ -121,6 +121,8 @@ class ActionExecutor(val context: Context) {
                 "query_content_provider" -> executeQueryContentProvider(arguments)
                 "execute_privileged_shell" -> executePrivilegedShell(arguments)
                 "set_mic_state", "disable_mic", "enable_mic" -> executeSetMicState(toolName, arguments)
+                "learn_app", "analyze_app", "add_app_knowledge" -> executeLearnApp(arguments)
+                "list_learned_apps" -> executeListLearnedApps()
                 else -> ActionExecutionResult.failure(toolName, "Unknown tool executor handler: $toolName")
             }
         } catch (e: Exception) {
@@ -1545,5 +1547,28 @@ class ActionExecutor(val context: Context) {
                 "Mic wapas chalu ho gaya hai. Ab OPERA sun rahi hai."
             )
         }
+    }
+
+    private suspend fun executeLearnApp(arguments: Map<String, Any?>): ActionExecutionResult {
+        val appName = (arguments["app_name"] ?: arguments["name"] ?: arguments["package_name"])?.toString()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: return ActionExecutionResult.failure("learn_app", "Missing 'app_name'.")
+        val res = ai.jarvis.app.selfmod.AppKnowledgeEngine.getInstance(context).learnApp(appName)
+        return if (res.ok) {
+            ActionExecutionResult.success("learn_app", res.report)
+        } else {
+            ActionExecutionResult.failure("learn_app", res.report)
+        }
+    }
+
+    private fun executeListLearnedApps(): ActionExecutionResult {
+        val apps = ai.jarvis.app.selfmod.AppKnowledgeEngine.getInstance(context).listLearnedApps()
+        if (apps.isEmpty()) {
+            return ActionExecutionResult.success("list_learned_apps", "Abhi koi app learn nahi kiya gaya hai. 'learn app <name>' bolein.")
+        }
+        val summary = apps.joinToString("\n") { app ->
+            "- ${app.appName} (${app.packageName.ifBlank { "uninstalled" }}): ${app.features.size} features, ${app.clickFlows.size} click flows"
+        }
+        return ActionExecutionResult.success("list_learned_apps", "Learned Apps in OPERA System:\n$summary")
     }
 }
