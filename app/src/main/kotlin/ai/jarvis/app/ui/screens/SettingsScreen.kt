@@ -259,70 +259,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // SECTION: APP ICON CUSTOMIZER
-        SettingsSectionHeader(title = "APP ICON CUSTOMIZER", icon = Icons.Outlined.Palette)
-        Spacer(modifier = Modifier.height(10.dp))
 
-        SettingsCard {
-            Text(text = "Choose App Icon Style 🎨", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Select your favorite launcher icon for OPERA. Changes apply instantly.",
-                color = TextSecondary,
-                fontSize = 11.sp
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            val iconOptions = listOf(
-                Triple("Default", "Default Icon", componentNameDefault),
-                Triple("Purple", "Neon Purple", componentNamePurple),
-                Triple("Obsidian", "Obsidian Black", componentNameObsidian),
-                Triple("Neon", "Electric Neon", componentNameNeon)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                iconOptions.forEach { (key, label, compName) ->
-                    val isSelected = currentAppIconChoice == key
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSelected) ObsidianElevated else ObsidianSurface)
-                            .border(1.dp, if (isSelected) AccentSilverCyan else ObsidianBorder, RoundedCornerShape(8.dp))
-                            .clickable {
-                                currentAppIconChoice = key
-                                try {
-                                    val pm = context.packageManager
-                                    val enabledState = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                                    val disabledState = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                                    val defaultEnabled = key == "Default"
-                                    pm.setComponentEnabledSetting(componentNameDefault, if (defaultEnabled) enabledState else disabledState, android.content.pm.PackageManager.DONT_KILL_APP)
-                                    pm.setComponentEnabledSetting(componentNamePurple, if (key == "Purple") enabledState else disabledState, android.content.pm.PackageManager.DONT_KILL_APP)
-                                    pm.setComponentEnabledSetting(componentNameObsidian, if (key == "Obsidian") enabledState else disabledState, android.content.pm.PackageManager.DONT_KILL_APP)
-                                    pm.setComponentEnabledSetting(componentNameNeon, if (key == "Neon") enabledState else disabledState, android.content.pm.PackageManager.DONT_KILL_APP)
-                                } catch (_: Exception) {}
-                            }
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (isSelected) AccentSilverCyan else TextSecondary,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
 
         SettingsCard {
             // 1. Transparent Subtitle Box Switch
