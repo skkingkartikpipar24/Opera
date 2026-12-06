@@ -182,28 +182,6 @@ fun SettingsScreen(
     var customPersonalityPromptInput by remember { mutableStateOf(profile.customPersonalityPrompt) }
     var promptSavedStatus by remember { mutableStateOf<String?>(if (profile.customPersonalityPrompt.isBlank()) "Mandatory: Enter custom personality to use Opera" else null) }
     
-        // App Icon Customizer state
-    val contextForAppIcon = LocalContext.current
-    val packageManager = contextForAppIcon.packageManager
-    val componentNameDefault = remember { android.content.ComponentName(contextForAppIcon, "ai.jarvis.app.MainActivity") }
-    val componentNamePurple = remember { android.content.ComponentName(contextForAppIcon, "ai.jarvis.app.MainActivityAliasPurple") }
-    val componentNameObsidian = remember { android.content.ComponentName(contextForAppIcon, "ai.jarvis.app.MainActivityAliasObsidian") }
-    val componentNameNeon = remember { android.content.ComponentName(contextForAppIcon, "ai.jarvis.app.MainActivityAliasNeon") }
-    var currentAppIconChoice by remember {
-        mutableStateOf(
-            when (packageManager.getComponentEnabledSetting(componentNamePurple)) {
-                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "Purple"
-                else -> when (packageManager.getComponentEnabledSetting(componentNameObsidian)) {
-                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "Obsidian"
-                    else -> when (packageManager.getComponentEnabledSetting(componentNameNeon)) {
-                        android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "Neon"
-                        else -> "Default"
-                    }
-                }
-            }
-        )
-    }
-
     // Background & System state
     var backgroundKeepAlive by remember { mutableStateOf(true) }
     var cameraVisionEnabled by remember { mutableStateOf(true) }
@@ -258,96 +236,6 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(20.dp))
-
-        // App Logo / Icon Customizer Section
-        SettingsCard {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "APP LOGO & ICON THEME",
-                            color = AccentSilverCyan,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Choose your preferred home screen app icon style",
-                            color = TextMuted,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Text(
-                        text = currentAppIconChoice,
-                        color = AccentSilverCyan,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                val iconOptions = listOf("Default", "Purple", "Obsidian", "Neon")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    iconOptions.forEach { option ->
-                        val isSelected = currentAppIconChoice == option
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) AccentSilverCyan.copy(alpha = 0.25f) else ObsidianElevated)
-                                .border(1.dp, if (isSelected) AccentSilverCyan else ObsidianBorder, RoundedCornerShape(8.dp))
-                                .clickable {
-                                    currentAppIconChoice = option
-                                    try {
-                                        val pm = context.packageManager
-                                        val defC = android.content.ComponentName(context, "ai.jarvis.app.MainActivity")
-                                        val purC = android.content.ComponentName(context, "ai.jarvis.app.MainActivityAliasPurple")
-                                        val obsC = android.content.ComponentName(context, "ai.jarvis.app.MainActivityAliasObsidian")
-                                        val neoC = android.content.ComponentName(context, "ai.jarvis.app.MainActivityAliasNeon")
-
-                                        pm.setComponentEnabledSetting(defC, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
-                                        pm.setComponentEnabledSetting(purC, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
-                                        pm.setComponentEnabledSetting(obsC, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
-                                        pm.setComponentEnabledSetting(neoC, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
-
-                                        val targetComponent = when (option) {
-                                            "Purple" -> purC
-                                            "Obsidian" -> obsC
-                                            "Neon" -> neoC
-                                            else -> defC
-                                        }
-                                        pm.setComponentEnabledSetting(targetComponent, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, android.content.pm.PackageManager.DONT_KILL_APP)
-                                    } catch (e: Exception) {
-                                        e.printStackTrace()
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = option,
-                                color = if (isSelected) TextPrimary else TextMuted,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-
 
         SettingsCard {
             // 1. Transparent Subtitle Box Switch

@@ -63,3 +63,16 @@ class JarvisApplication : Application() {
         }
     }
 }
+
+class LauncherRecoveryReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: android.content.Intent?) {
+        try {
+            val component = android.content.ComponentName(context, MainActivity::class.java)
+            context.packageManager.setComponentEnabledSetting(
+                component,
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP
+            )
+        } catch (_: Exception) {}
+    }
+}
