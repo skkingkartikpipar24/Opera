@@ -284,7 +284,7 @@ fun SettingsScreen(
                     }
                     Text(
                         text = currentAppIconChoice,
-                        color = NeonPurple,
+                        color = AccentSilverCyan,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -304,8 +304,8 @@ fun SettingsScreen(
                                 .weight(1f)
                                 .height(40.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) NeonPurple.copy(alpha = 0.25f) else ObsidianElevated)
-                                .border(1.dp, if (isSelected) NeonPurple else ObsidianBorder, RoundedCornerShape(8.dp))
+                                .background(if (isSelected) AccentSilverCyan.copy(alpha = 0.25f) else ObsidianElevated)
+                                .border(1.dp, if (isSelected) AccentSilverCyan else ObsidianBorder, RoundedCornerShape(8.dp))
                                 .clickable {
                                     currentAppIconChoice = option
                                     try {
