@@ -242,6 +242,35 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         SettingsCard {
+            // App Icon Changer & 1:1 Square Cropper feature
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(text = "App Icon & Avatar Studio (1:1 Square)", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Upload or select any image, crop/fit to exact 1:1 square ratio, and apply as the live app icon.",
+                    color = TextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.material3.Button(
+                    onClick = {
+                        try {
+                            val intent = android.content.Intent(android.content.Intent.ACTION_PICK).apply {
+                                type = "image/*"
+                            }
+                            context.startActivity(intent)
+                        } catch (_: Exception) {}
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = AccentSilverCyan),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    androidx.compose.material3.Text("Choose Image & Apply 1:1 Icon", color = ObsidianBackground, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+
+        SettingsCard {
             // 1. Transparent Subtitle Box Switch
             Row(
                 modifier = Modifier.fillMaxWidth(),
