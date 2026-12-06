@@ -77,6 +77,7 @@ class ActionExecutor(val context: Context) {
                 "launch_game" -> executeLaunchGame(arguments)
                 "open_whatsapp_chat" -> executeOpenWhatsAppChat(arguments)
                 "send_whatsapp_message" -> executeSendWhatsAppMessage(arguments)
+                "send_whatsapp_media", "send_whatsapp_file" -> executeSendWhatsAppMedia(arguments)
                 "identify_external_music", "identify_song" -> executeIdentifyExternalMusic(arguments)
                 "transcribe_external_lyrics", "extract_lyrics" -> executeTranscribeExternalLyrics(arguments)
                 "adjust_volume", "set_volume", "control_volume" -> executeAdjustVolume(arguments)
@@ -865,6 +866,20 @@ class ActionExecutor(val context: Context) {
         } else {
             ActionExecutionResult.failure("send_whatsapp_message", summary)
         }
+    }
+
+    private suspend fun executeSendWhatsAppMedia(arguments: Map<String, Any?>): ActionExecutionResult {
+        val contact = (arguments["contact_name"] ?: arguments["name"] ?: arguments["target"])?.toString()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: return ActionExecutionResult.failure("send_whatsapp_media", "Missing contact_name parameter")
+        val fileQuery = (arguments["file_query"] ?: arguments["file_path"] ?: arguments["query"] ?: arguments["media"])?.toString()?.trim()
+            ?: "latest"
+        val caption = (arguments["caption"] ?: arguments["message_text"] ?: arguments["message"])?.toString() ?: ""
+        val mediaType = arguments["media_type"]?.toString() ?: "auto"
+        val mgr = ai.jarvis.app.whatsapp.WhatsAppIntegrationManager(context)
+        val (ok, summary) = mgr.sendWhatsAppMedia(contact, fileQuery, caption, mediaType)
+        return if (ok) ActionExecutionResult.success("send_whatsapp_media", summary)
+        else ActionExecutionResult.failure("send_whatsapp_media", summary)
     }
 
     private fun executeIdentifyExternalMusic(arguments: Map<String, Any?>): ActionExecutionResult {

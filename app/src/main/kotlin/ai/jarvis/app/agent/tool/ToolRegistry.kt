@@ -1031,6 +1031,21 @@ class ToolRegistry(context: Context) {
                 riskLevel = RiskLevel.LEVEL_1
             )
         )
+        register(
+            ToolDefinition(
+                name = "send_whatsapp_media",
+                description = "Directly sends any image, audio, video, PDF, or file to a WhatsApp contact using Android Intent + FileProvider + MediaStore search + auto-Send.",
+                category = ToolCategory.MESSAGES,
+                riskLevel = RiskLevel.LEVEL_2,
+                parameters = listOf(
+                    ToolParameter("contact_name", "string", "WhatsApp contact name or phone number", isRequired = true),
+                    ToolParameter("file_query", "string", "File path, filename keyword (e.g. 'resume.pdf', 'song'), 'latest' for attached image, or 'photo'/'audio'/'video'/'file'", isRequired = true),
+                    ToolParameter("caption", "string", "Optional caption text to send with the media/file", isRequired = false),
+                    ToolParameter("media_type", "string", "Optional hint: auto, image, audio, video, file", isRequired = false)
+                )
+            )
+        )
+        registerAlias("send_whatsapp_file", "send_whatsapp_media")
     }
 
     private fun registerAlias(aliasName: String, canonicalName: String) {

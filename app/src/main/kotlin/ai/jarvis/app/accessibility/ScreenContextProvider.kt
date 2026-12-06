@@ -71,37 +71,43 @@ class ScreenContextProvider(
         }
         sb.append("Active App on Screen: $friendlyApp\n")
 
-        val buttons = nodes.filter { it.isClickable && (!it.text.isNullOrBlank() || !it.contentDescription.isNullOrBlank()) }
+        val buttons = nodes.filter { it.isClickable || it.isEditable }
         val editables = nodes.filter { it.isEditable || it.className.contains("EditText", ignoreCase = true) }
         val texts = nodes.filter { !it.text.isNullOrBlank() || !it.contentDescription.isNullOrBlank() }
 
         val contentTexts = texts.mapNotNull { node ->
             val t = node.text?.trim()?.takeIf { it.isNotBlank() }
             val d = node.contentDescription?.trim()?.takeIf { it.isNotBlank() }
-            when {
+            val label = when {
                 t != null -> t
                 d != null && node.className.contains("Image", ignoreCase = true) -> "[Image: $d]"
                 d != null -> d
                 else -> null
             }
+            label?.let { lbl ->
+                val clean = lbl.take(100)
+                if (node.bounds.width() > 0 && node.bounds.height() > 0) {
+                    "$clean @(${node.bounds.centerX()},${node.bounds.centerY()})"
+                } else clean
+            }
         }
             .filter { line ->
                 line.length > 2 &&
-                !line.equals("Copy", ignoreCase = true) &&
-                !line.equals("Speak", ignoreCase = true) &&
-                !line.equals("Back", ignoreCase = true) &&
-                !line.equals("New chat", ignoreCase = true) &&
-                !line.equals("OPERA", ignoreCase = true) &&
+                !line.startsWith("Copy @(", ignoreCase = true) &&
+                !line.startsWith("Speak @(", ignoreCase = true) &&
+                !line.startsWith("Back @(", ignoreCase = true) &&
+                !line.startsWith("New chat @(", ignoreCase = true) &&
+                !line.startsWith("OPERA @(", ignoreCase = true) &&
                 !line.startsWith("Namaste", ignoreCase = true) &&
                 !line.contains("intelligent aur cheerful", ignoreCase = true)
             }
             .distinct()
-            .take(15)
+            .take(24)
 
         if (contentTexts.isNotEmpty()) {
             sb.append("Visible Screen Content:\n")
             contentTexts.forEach { line ->
-                sb.append("- ").append(line.take(120)).append("\n")
+                sb.append("- ").append(line.take(140)).append("\n")
             }
         }
 
@@ -113,10 +119,10 @@ class ScreenContextProvider(
                     ?: if (node.bounds.width() > 0 && node.bounds.height() > 0) "Tap(${node.className.substringAfterLast(".")})" else null
                 rawLabel?.let { lbl ->
                     if (node.bounds.width() > 0 && node.bounds.height() > 0) {
-                        "$lbl @(${node.bounds.centerX()},${node.bounds.centerY()})"
+                        "${lbl.take(45)} @(${node.bounds.centerX()},${node.bounds.centerY()})"
                     } else lbl
                 }
-            }.distinct().take(28)
+            }.distinct().take(65)
             if (distinctButtons.isNotEmpty()) {
                 sb.append("Interactive Buttons / Touch Targets:\n")
                 sb.append(distinctButtons.joinToString(", ") { "[$it]" }).append("\n")

@@ -64,14 +64,21 @@ class AccessibilityNodeExplorer {
         val isEditable = node.isEditable
         val isScrollable = node.isScrollable
         val isFocused = node.isFocused
+        val isLongClickable = node.isLongClickable
+
+        val resolvedText = if (text.isNullOrBlank() && desc.isNullOrBlank() && (isClickable || isLongClickable)) {
+            collectDescendantLabels(node, maxDepth = 3)
+        } else {
+            text
+        }
 
         // Keep node reference if it possesses actionable interaction
-        val isActionable = isClickable || isEditable || isScrollable || !text.isNullOrBlank() || !desc.isNullOrBlank()
+        val isActionable = isClickable || isLongClickable || isEditable || isScrollable || !resolvedText.isNullOrBlank() || !desc.isNullOrBlank()
 
         if (isVisible && isActionable) {
             results.add(
                 AccessibleNode(
-                    text = text,
+                    text = resolvedText,
                     contentDescription = desc,
                     className = className,
                     viewId = viewId,
@@ -97,6 +104,26 @@ class AccessibilityNodeExplorer {
                 traverseInternal(child, depth + 1, results)
             }
         }
+    }
+
+    private fun collectDescendantLabels(root: AccessibilityNodeInfo, maxDepth: Int): String? {
+        val parts = mutableListOf<String>()
+        fun walk(n: AccessibilityNodeInfo, d: Int) {
+            if (d > maxDepth || parts.size >= 2) return
+            if (!n.isPassword) {
+                val t = n.text?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                    ?: n.contentDescription?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                if (t != null && !parts.contains(t)) {
+                    parts.add(t.take(40))
+                }
+            }
+            for (i in 0 until n.childCount) {
+                val child = try { n.getChild(i) } catch (_: Exception) { null }
+                if (child != null) walk(child, d + 1)
+            }
+        }
+        walk(root, 0)
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
 
     private fun isNodeSensitive(node: AccessibilityNodeInfo): Boolean {

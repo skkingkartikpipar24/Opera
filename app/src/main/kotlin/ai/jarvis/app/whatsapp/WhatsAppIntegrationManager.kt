@@ -251,4 +251,181 @@ class WhatsAppIntegrationManager(
         }
         return false
     }
+
+    /**
+     * Direct WhatsApp Media / File / Image / Audio / Video Sender.
+     * Resolves file path, "latest"/"attached" image, or MediaStore query (image/audio/video/document),
+     * attaches via FileProvider URI, targets contact JID directly when available, and clicks Send!
+     */
+    suspend fun sendWhatsAppMedia(
+        contactName: String,
+        fileOrQuery: String,
+        caption: String = "",
+        mediaType: String = "auto"
+    ): Pair<Boolean, String> {
+        val resolvedMedia = resolveMediaForWhatsApp(fileOrQuery, mediaType)
+            ?: return Pair(false, "Could not find matching file/image/audio for '$fileOrQuery' on device.")
+
+        val (shareUri, mimeType, displayLabel) = resolvedMedia
+
+        val resolvedContact = if (contactName.isNotBlank()) contactResolver.resolveContact(contactName) else null
+        val phone = resolvedContact?.phoneNumber?.replace(Regex("""[^0-9+]"""), "")
+        val formattedPhone = if (!phone.isNullOrBlank() && phone.length >= 10) {
+            if (phone.startsWith("+")) phone.substring(1) else if (phone.length == 10) "91$phone" else phone
+        } else null
+
+        try {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                setPackage(WHATSAPP_PACKAGE)
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, shareUri)
+                if (caption.isNotBlank()) {
+                    putExtra(Intent.EXTRA_TEXT, caption)
+                }
+                if (!formattedPhone.isNullOrBlank()) {
+                    putExtra("jid", "$formattedPhone@s.whatsapp.net")
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(sendIntent)
+            delay(1700L)
+
+            if (formattedPhone.isNullOrBlank() && contactName.isNotBlank()) {
+                // Contact picker opened -> click contact row by name then forward/send
+                val (picked, _) = screenEngine.executeVerifiedClick(
+                    targetRole = "chat_row",
+                    targetKeyword = contactName,
+                    expectedOutcome = "send"
+                )
+                if (picked) {
+                    delay(900L)
+                    clickSendButtonInWhatsApp()
+                    delay(1200L)
+                }
+            }
+
+            val sent = clickSendButtonInWhatsApp() || run {
+                delay(700L)
+                clickSendButtonInWhatsApp()
+            }
+            return if (sent) {
+                Pair(true, "WhatsApp par '$contactName' ko '$displayLabel' ($mimeType) bhej diya gaya hai!")
+            } else {
+                Pair(true, "WhatsApp me '$contactName' ke liye '$displayLabel' attach kar diya hai — Send button tap karne ke liye ready hai.")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "sendWhatsAppMedia error: ${e.message}")
+            return Pair(false, "WhatsApp media send failed: ${e.message}")
+        }
+    }
+
+    private fun resolveMediaForWhatsApp(fileOrQuery: String, mediaType: String): Triple<Uri, String, String>? {
+        val q = fileOrQuery.trim()
+        val lower = q.lowercase()
+
+        // 1. User-attached image inside OPERA
+        if (lower == "latest" || lower == "attached" || lower == "attached_image") {
+            val attached = java.io.File(context.filesDir, "opera_system/attached_media/latest_image.jpg")
+            if (attached.exists() && attached.length() > 0L) {
+                val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", attached)
+                return Triple(uri, "image/jpeg", "latest_image.jpg")
+            }
+        }
+
+        // 2. Direct local file path
+        val directFile = java.io.File(q)
+        if (directFile.exists() && directFile.isFile) {
+            val shareCopy = copyToShareCache(directFile)
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", shareCopy)
+            val mime = guessMimeType(directFile.name, mediaType)
+            return Triple(uri, mime, directFile.name)
+        }
+
+        // 3. Search Android MediaStore (Images, Audio, Video, Downloads/Files)
+        val typeHint = mediaType.lowercase()
+        val collections = buildList {
+            if (typeHint.contains("image") || typeHint.contains("photo") || lower.contains("photo") || lower.contains("image") || lower.contains("pic")) {
+                add(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "image/*")
+            }
+            if (typeHint.contains("audio") || typeHint.contains("voice") || lower.contains("audio") || lower.contains("song") || lower.contains("mp3") || lower.contains("recording")) {
+                add(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "audio/*")
+            }
+            if (typeHint.contains("video") || lower.contains("video") || lower.contains("mp4")) {
+                add(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "video/*")
+            }
+            if (isEmpty() || typeHint.contains("file") || typeHint.contains("doc") || typeHint == "auto") {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    add(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI to "*/*")
+                }
+                add(android.provider.MediaStore.Files.getContentUri("external") to "*/*")
+                add(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "image/*")
+                add(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "audio/*")
+                add(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "video/*")
+            }
+        }.distinctBy { it.first }
+
+        val isGenericLatest = lower.isBlank() || lower in setOf("latest photo", "latest image", "photo", "image", "latest audio", "audio", "latest video", "video", "latest file", "file", "document")
+        val searchToken = if (isGenericLatest) "" else q
+
+        for ((collectionUri, fallbackMime) in collections) {
+            try {
+                val projection = arrayOf(
+                    android.provider.MediaStore.MediaColumns._ID,
+                    android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
+                    android.provider.MediaStore.MediaColumns.MIME_TYPE
+                )
+                val selection = if (searchToken.isNotBlank()) "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?" else null
+                val selArgs = if (searchToken.isNotBlank()) arrayOf("%$searchToken%") else null
+                val sortOrder = "${android.provider.MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+
+                context.contentResolver.query(collectionUri, projection, selection, selArgs, sortOrder)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idCol = cursor.getColumnIndexOrThrow(android.provider.MediaStore.MediaColumns._ID)
+                        val nameCol = cursor.getColumnIndex(android.provider.MediaStore.MediaColumns.DISPLAY_NAME)
+                        val mimeCol = cursor.getColumnIndex(android.provider.MediaStore.MediaColumns.MIME_TYPE)
+                        val id = cursor.getLong(idCol)
+                        val name = if (nameCol >= 0) cursor.getString(nameCol) ?: "attachment" else "attachment"
+                        val mime = (if (mimeCol >= 0) cursor.getString(mimeCol) else null)?.takeIf { it.isNotBlank() }
+                            ?: guessMimeType(name, fallbackMime)
+                        val contentUri = android.content.ContentUris.withAppendedId(collectionUri, id)
+                        return Triple(contentUri, mime, name)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "MediaStore query failed on $collectionUri: ${e.message}")
+            }
+        }
+        return null
+    }
+
+    private fun copyToShareCache(source: java.io.File): java.io.File {
+        return try {
+            val dir = java.io.File(context.cacheDir, "wa_share").apply { if (!exists()) mkdirs() }
+            val dest = java.io.File(dir, source.name)
+            source.copyTo(dest, overwrite = true)
+            dest
+        } catch (_: Exception) {
+            source
+        }
+    }
+
+    private fun guessMimeType(fileName: String, fallback: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "mp3" -> "audio/mpeg"
+            "m4a", "aac" -> "audio/mp4"
+            "ogg", "opus" -> "audio/ogg"
+            "wav" -> "audio/wav"
+            "mp4" -> "video/mp4"
+            "pdf" -> "application/pdf"
+            "doc", "docx" -> "application/msword"
+            "txt" -> "text/plain"
+            "apk" -> "application/vnd.android.package-archive"
+            else -> if (fallback.contains("/")) fallback else "*/*"
+        }
+    }
 }

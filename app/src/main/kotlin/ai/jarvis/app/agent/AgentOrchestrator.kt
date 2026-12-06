@@ -292,7 +292,7 @@ class AgentOrchestrator(
                     recordScreenView(sc.friendlyAppName, sc.summaryText)
                     val pastMem = getPastScreenMemoryText()
                     val memBlock = if (pastMem.isNotBlank()) " | Past Screen Views:\n$pastMem" else ""
-                    "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE ($screenDims). Match icons visually + use @(x,y) coords with click_coordinates or click_screen_element. Live Screen -> App: ${sc.friendlyAppName} | ${sc.summaryText.take(1800)}$memBlock]"
+                    "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE ($screenDims). Match icons visually + use @(x,y) coords with click_coordinates or click_screen_element. Live Screen -> App: ${sc.friendlyAppName} | ${sc.summaryText.take(3600)}$memBlock]"
                 }
             } catch (_: Exception) {
                 "[SYSTEM TRUTH OVERRIDE: Accessibility Automation is 100% ACTIVE ($screenDims).]"
