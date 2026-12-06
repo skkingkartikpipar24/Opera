@@ -409,6 +409,7 @@ fun JarvisApp() {
                 userInput = text,
                 history = dbMessages,
                 mediaItems = if (mediaItem != null) listOf(mediaItem) else null,
+                isEditPanelMode = (currentScreen == JarvisScreen.EDIT_PANEL),
                 onPartialResponse = { chunk ->
                     accumulatedText = chunk
                     val idx = messages.indexOfFirst { it.id == assistantMsgId }
@@ -436,6 +437,13 @@ fun JarvisApp() {
                     ai.jarvis.app.voice.WakeWordDetectionService.speak(finalState.responseText)
                     // Open the hidden system settings screen immediately!
                     currentScreen = JarvisScreen.SETTINGS
+                }
+                is AgentTurnState.OpenEditPanel -> {
+                    val idx = messages.indexOfFirst { it.id == assistantMsgId }
+                    if (idx != -1) {
+                        messages[idx] = assistantMsg.copy(text = finalState.responseText)
+                    }
+                    currentScreen = JarvisScreen.EDIT_PANEL
                 }
                 is AgentTurnState.Completed -> {
                     val isMediaPlayback = finalState.toolExecution?.toolName == "play_youtube_media" ||
@@ -758,6 +766,31 @@ fun JarvisApp() {
                 )
 
                 JarvisScreen.FLOATING_POSE_STUDIO -> ai.jarvis.app.ui.screens.FloatingPoseStudioScreen(
+                    onNavigateBack = { currentScreen = JarvisScreen.CONVERSATION }
+                )
+
+                JarvisScreen.EDIT_PANEL -> ai.jarvis.app.ui.screens.EditPanelScreen(
+                    messages = messages,
+                    isThinking = isThinking,
+                    voiceState = activeVoiceState,
+                    attachedMediaName = attachedMediaItem?.displayName,
+                    onSendMessage = { text ->
+                        val mediaToSend = attachedMediaItem
+                        attachedMediaItem = null
+                        sendUserMessage(text, mediaToSend)
+                    },
+                    onMicClick = {
+                        if (activeVoiceState == JarvisVoiceState.LISTENING) {
+                            voiceManager.stopListening()
+                        } else {
+                            voiceManager.startListening(
+                                onResult = { recognized -> sendUserMessage(recognized) },
+                                onError = {}
+                            )
+                        }
+                    },
+                    onStopGenerating = { isThinking = false },
+                    onAttachMedia = { fileLauncher.launch(arrayOf("*/*")) },
                     onNavigateBack = { currentScreen = JarvisScreen.CONVERSATION }
                 )
             }

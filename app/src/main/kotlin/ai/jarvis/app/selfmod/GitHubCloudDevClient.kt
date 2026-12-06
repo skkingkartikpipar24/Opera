@@ -209,6 +209,12 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
         val existing = apiRequest("GET", "/repos/${cfg.owner}/${cfg.repo}/contents/$cleanPath?ref=${URLEncoder.encode(cfg.branch, "UTF-8")}", cfg)
         val sha = if (existing.ok) existing.json?.optString("sha")?.takeIf { it.isNotBlank() } else null
 
+        if (cleanPath.endsWith(".kt")) {
+            validateKotlinCode(cleanPath, newContent)?.let { err ->
+                return@withContext GitHubApiResult(ok = false, error = "Pre-commit code test FAILED (not pushed): $err")
+            }
+        }
+
         val encoded = Base64.encodeToString(newContent.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val payload = JSONObject().apply {
             put("message", commitMessage.ifBlank { "OPERA Cloud Self-Edit: update $cleanPath" })
@@ -306,6 +312,11 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
             }
         }
         val updated = if (useCrlf) updatedNorm.replace("\n", "\r\n") else updatedNorm
+        if (cleanPath.endsWith(".kt")) {
+            validateKotlinCode(cleanPath, updatedNorm)?.let { err ->
+                return@withContext GitHubApiResult(ok = false, error = "Pre-commit code test FAILED (not pushed): $err")
+            }
+        }
         val encoded = Base64.encodeToString(updated.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val payload = JSONObject().apply {
             put("message", commitMessage.ifBlank { "OPERA Cloud Self-Edit: patch $cleanPath" })
@@ -548,6 +559,104 @@ class GitHubCloudDevClient private constructor(private val context: Context) {
         } catch (e: Exception) {
             GitHubApiResult(ok = false, error = "GitHub API error: ${e.message}")
         }
+    }
+
+    /**
+     * Fast pre-commit Kotlin/Compose static validator (runs locally before pushing to GitHub).
+     * Catches unbalanced brackets/braces, duplicate imports, and common missing imports in ~5ms.
+     */
+    private fun validateKotlinCode(path: String, code: String): String? {
+        val lines = code.lines()
+        val seenImports = mutableSetOf<String>()
+        var parenDepth = 0
+        var braceDepth = 0
+        var bracketDepth = 0
+        var inBlockComment = false
+
+        for ((idx, rawLine) in lines.withIndex()) {
+            val lineNum = idx + 1
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("import ")) {
+                if (!seenImports.add(trimmed)) {
+                    return "$path:$lineNum Duplicate import '$trimmed'."
+                }
+            }
+
+            var i = 0
+            var inString = false
+            var inChar = false
+            var escaped = false
+            while (i < rawLine.length) {
+                val c = rawLine[i]
+                val next = if (i + 1 < rawLine.length) rawLine[i + 1] else '\u0000'
+                if (inBlockComment) {
+                    if (c == '*' && next == '/') {
+                        inBlockComment = false
+                        i += 2
+                        continue
+                    }
+                    i++
+                    continue
+                }
+                if (!inString && !inChar) {
+                    if (c == '/' && next == '/') break
+                    if (c == '/' && next == '*') {
+                        inBlockComment = true
+                        i += 2
+                        continue
+                    }
+                    if (c == '"') {
+                        inString = true
+                        i++
+                        continue
+                    }
+                    if (c == '\'') {
+                        inChar = true
+                        i++
+                        continue
+                    }
+                    when (c) {
+                        '(' -> parenDepth++
+                        ')' -> parenDepth--
+                        '{' -> braceDepth++
+                        '}' -> braceDepth--
+                        '[' -> bracketDepth++
+                        ']' -> bracketDepth--
+                    }
+                    if (parenDepth < 0) return "$path:$lineNum Extra closing ')'."
+                    if (braceDepth < 0) return "$path:$lineNum Extra closing '}'."
+                    if (bracketDepth < 0) return "$path:$lineNum Extra closing ']'."
+                } else {
+                    if (escaped) {
+                        escaped = false
+                    } else if (c == '\\') {
+                        escaped = true
+                    } else if (inString && c == '"') {
+                        inString = false
+                    } else if (inChar && c == '\'') {
+                        inChar = false
+                    }
+                }
+                i++
+            }
+        }
+        if (parenDepth != 0) return "$path: Unbalanced parentheses '(' vs ')' (diff=$parenDepth)."
+        if (braceDepth != 0) return "$path: Unbalanced braces '{' vs '}' (diff=$braceDepth)."
+        if (bracketDepth != 0) return "$path: Unbalanced brackets '[' vs ']' (diff=$bracketDepth)."
+
+        if (code.contains("HorizontalDivider(") && !code.contains("import androidx.compose.material3.HorizontalDivider")) {
+            return "$path: HorizontalDivider used without import (use Box divider or import androidx.compose.material3.HorizontalDivider)."
+        }
+        if (code.contains("MaterialTheme.") && !code.contains("import androidx.compose.material3.MaterialTheme")) {
+            return "$path: MaterialTheme used without import androidx.compose.material3.MaterialTheme."
+        }
+        if (code.contains("BitmapFactory.") && !code.contains("import android.graphics.BitmapFactory")) {
+            return "$path: BitmapFactory used without import android.graphics.BitmapFactory."
+        }
+        if (code.contains("Toast.") && !code.contains("import android.widget.Toast")) {
+            return "$path: Toast used without import android.widget.Toast."
+        }
+        return null
     }
 
     private fun missingConfigError() = GitHubApiResult(

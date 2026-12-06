@@ -37,6 +37,7 @@ sealed class AgentTurnState {
     object Idle : AgentTurnState()
     data class Processing(val statusText: String) : AgentTurnState()
     data class OpenSystemSettings(val responseText: String) : AgentTurnState()
+    data class OpenEditPanel(val responseText: String) : AgentTurnState()
     data class RequiresConfirmation(
         val toolName: String,
         val arguments: Map<String, Any?>,
@@ -111,11 +112,24 @@ class AgentOrchestrator(
         userInput: String,
         history: List<MessageEntity>,
         mediaItems: List<GeminiMediaItem>? = null,
+        isEditPanelMode: Boolean = false,
         onPartialResponse: (String) -> Unit = {}
     ): AgentTurnState {
         _agentState.value = AgentTurnState.Processing("Opera thinking...")
 
         val cleanLower = userInput.lowercase().trim().replace(Regex("""[.,!?]"""), "")
+
+        if (cleanLower == "open edit panel" ||
+            cleanLower == "open edit pannel" ||
+            cleanLower == "edit panel kholo" ||
+            cleanLower == "edit pannel kholo" ||
+            cleanLower == "edit panel" ||
+            cleanLower == "edit pannel"
+        ) {
+            val state = AgentTurnState.OpenEditPanel("Edit Panel active.")
+            _agentState.value = state
+            return state
+        }
 
         // Optional internal settings trigger
         if (cleanLower == "tumhara system kholo" ||
@@ -223,17 +237,8 @@ class AgentOrchestrator(
                 cleanLower.contains("kya dikh raha") || cleanLower.contains("kya chal raha") ||
                 cleanLower.contains("screen dekho") || cleanLower.contains("dikh raha hai") ||
                 cleanLower.contains("yeh kya hai") || cleanLower.contains("ye kya hai")
-        val isScreenInteractionQuery = cleanLower.contains("click") || cleanLower.contains("tap") ||
-                cleanLower.contains("dabao") || cleanLower.contains("daba") ||
-                cleanLower.contains("scroll") || cleanLower.contains("button") ||
-                cleanLower.contains("icon") || cleanLower.contains("screen") ||
-                cleanLower.contains("yahan") || cleanLower.contains("is par") ||
-                cleanLower.contains("likho") || cleanLower.contains("type") ||
-                cleanLower.contains("send") || cleanLower.contains("bhejo") ||
-                cleanLower.contains("download") || cleanLower.contains("save") ||
-                cleanLower.contains("kholo") || cleanLower.contains("open")
 
-        if (effectiveMediaItems.isNullOrEmpty() && (isVisualQuery || isScreenInteractionQuery) && JarvisAccessibilityService.instance != null) {
+        if (effectiveMediaItems.isNullOrEmpty() && isVisualQuery && JarvisAccessibilityService.instance != null) {
             try {
                 val base64Jpeg = JarvisAccessibilityService.captureScreenAsBase64JpegSuspend()
                 if (!base64Jpeg.isNullOrBlank()) {
@@ -318,12 +323,15 @@ class AgentOrchestrator(
             cleanLower.contains("menu") || cleanLower.contains("feature") ||
             cleanLower.contains("code") || cleanLower.contains("move") ||
             cleanLower.contains("shift"))
-        val isSelfModRequest = !isPoseStudioRequest && mentionsOperaSelf && hasModAction && (!mentionsExternalTask || cleanLower.contains("github") || cleanLower.contains("source code"))
-        val isCodeSelfModRequest = isSelfModRequest && !isThemeOnlyRequest
+        val isSelfModRequest = !isPoseStudioRequest && (isEditPanelMode || (mentionsOperaSelf && hasModAction && (!mentionsExternalTask || cleanLower.contains("github") || cleanLower.contains("source code"))))
+        val isCodeSelfModRequest = isEditPanelMode || (isSelfModRequest && !isThemeOnlyRequest)
 
         val initialScreenSnippet = buildScreenContextSnippet()
         var currentTurnPrompt = buildString {
             append(userInput)
+            if (isEditPanelMode) {
+                append("\n\n[EDIT PANEL WORK-ONLY MODE]: Do NOT chat, flirt, or make small talk. Only execute the requested system/app customization directly using cloud_search_code -> cloud_read_file -> cloud_edit_file (pre-tested automatically before commit) -> cloud_build_status(wait=true) -> cloud_download_and_install_apk(wait=true), and output concise technical status.")
+            }
             if (isPoseStudioRequest) {
                 append("\n\n[SYSTEM DIRECTIVE - LOCAL FLOATING POSE STUDIO]: The user wants to edit/upload/switch the Floating Character Pose locally (ZERO Cloud Build needed!). If they want to upload/edit a pose ('floating bar ke saath edit karo' / 'pose studio' / 'upload'), call open_floating_pose_editor RIGHT NOW. If they only asked to switch her current feeling (idle/blink/happy/sad/angry/sorry/working/speaking), call set_floating_character_pose(feeling=...).]")
             }
@@ -565,15 +573,19 @@ class AgentOrchestrator(
                     )
                 }
                 if (launchedApp) {
-                    kotlinx.coroutines.delay(650L)
+                    kotlinx.coroutines.delay(450L)
                 } else if (hadUiMutation) {
-                    kotlinx.coroutines.delay(220L)
+                    kotlinx.coroutines.delay(150L)
                 }
 
-                // Always capture fresh live visual screen frame after any UI/app mutation so OPERA sees exact icons & layout with zero delay
-                val needsVisualStepCapture = launchedApp || hadUiMutation ||
-                    stepToolCalls.any { it.name == "inspect_screen" || it.name == "read_screen" || it.name == "open_deep_link" } ||
-                    (lastToolExecution != null && !lastToolExecution!!.success)
+                // Fast screen vision: only attach heavy JPEG when a click/action failed or screen lacks clickable nodes
+                val updatedSc = if (JarvisAccessibilityService.instance != null) {
+                    try { JarvisAccessibilityService.getCurrentScreenContext() } catch (_: Exception) { null }
+                } else null
+                val hasSparseNodes = updatedSc != null && updatedSc.summaryText.split("@(").size <= 2
+                val needsVisualStepCapture = (lastToolExecution != null && !lastToolExecution!!.success) ||
+                    hasSparseNodes ||
+                    stepToolCalls.any { it.name == "inspect_screen" || it.name == "read_screen" }
                 stepMediaItems = if (needsVisualStepCapture && JarvisAccessibilityService.instance != null) {
                     try {
                         val b64 = JarvisAccessibilityService.captureScreenAsBase64JpegSuspend()
