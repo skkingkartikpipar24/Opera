@@ -1290,8 +1290,8 @@ fun ExactComposerBar(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(composerBg)
-                        .border(1.dp, lineCol, CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.2f), CircleShape)
                         .clickable { onSend() },
                     contentAlignment = Alignment.Center
                 ) {
