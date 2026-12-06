@@ -182,7 +182,7 @@ fun SettingsScreen(
     var customPersonalityPromptInput by remember { mutableStateOf(profile.customPersonalityPrompt) }
     var promptSavedStatus by remember { mutableStateOf<String?>(if (profile.customPersonalityPrompt.isBlank()) "Mandatory: Enter custom personality to use Opera" else null) }
     
-    // App Icon Customizer state
+        // App Icon Customizer state
     val contextForAppIcon = LocalContext.current
     val packageManager = contextForAppIcon.packageManager
     val componentNameDefault = remember { android.content.ComponentName(contextForAppIcon, "ai.jarvis.app.MainActivity") }
