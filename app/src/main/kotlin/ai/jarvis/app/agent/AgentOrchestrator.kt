@@ -323,14 +323,24 @@ class AgentOrchestrator(
             cleanLower.contains("menu") || cleanLower.contains("feature") ||
             cleanLower.contains("code") || cleanLower.contains("move") ||
             cleanLower.contains("shift"))
-        val isSelfModRequest = !isPoseStudioRequest && (isEditPanelMode || (mentionsOperaSelf && hasModAction && (!mentionsExternalTask || cleanLower.contains("github") || cleanLower.contains("source code"))))
-        val isCodeSelfModRequest = isEditPanelMode || (isSelfModRequest && !isThemeOnlyRequest)
+        val isReadOnlyInspection = Regex("""(?i)\b(check|list|show|view|inspect|read|search|find|status|tool|tools|toool|dekho|batao|dikhao)\b""").containsMatchIn(cleanLower) &&
+            !hasModAction &&
+            !cleanLower.contains("build") &&
+            !cleanLower.contains("install") &&
+            !cleanLower.contains("commit") &&
+            !cleanLower.contains("push")
+        val isSelfModRequest = !isPoseStudioRequest && !isReadOnlyInspection && (isEditPanelMode || (mentionsOperaSelf && hasModAction && (!mentionsExternalTask || cleanLower.contains("github") || cleanLower.contains("source code"))))
+        val isCodeSelfModRequest = !isReadOnlyInspection && (isEditPanelMode || (isSelfModRequest && !isThemeOnlyRequest))
 
         val initialScreenSnippet = buildScreenContextSnippet()
         var currentTurnPrompt = buildString {
             append(userInput)
             if (isEditPanelMode) {
-                append("\n\n[EDIT PANEL WORK-ONLY MODE]: Do NOT chat, flirt, or make small talk. Only execute the requested system/app customization directly using cloud_search_code -> cloud_read_file -> cloud_edit_file (pre-tested automatically before commit) -> cloud_build_status(wait=true) -> cloud_download_and_install_apk(wait=true), and output concise technical status.")
+                if (isReadOnlyInspection) {
+                    append("\n\n[EDIT PANEL WORK-ONLY MODE - INSPECT/CHECK ONLY]: Do NOT chat, flirt, or make small talk. The user only wants to check/list/inspect tools, capabilities, status, or code. Do NOT edit files, do NOT commit, and do NOT trigger cloud build or APK install! Directly inspect/list the requested tools or code (using your known capabilities / opera_system_files / cloud_search_code / cloud_read_file only if needed) and output a concise technical report.")
+                } else {
+                    append("\n\n[EDIT PANEL WORK-ONLY MODE]: Do NOT chat, flirt, or make small talk. Only execute the requested system/app customization directly using cloud_search_code -> cloud_read_file -> cloud_edit_file (pre-tested automatically before commit) -> cloud_build_status(wait=true) -> cloud_download_and_install_apk(wait=true), and output concise technical status.")
+                }
             }
             if (isPoseStudioRequest) {
                 append("\n\n[SYSTEM DIRECTIVE - LOCAL FLOATING POSE STUDIO]: The user wants to edit/upload/switch the Floating Character Pose locally (ZERO Cloud Build needed!). If they want to upload/edit a pose ('floating bar ke saath edit karo' / 'pose studio' / 'upload'), call open_floating_pose_editor RIGHT NOW. If they only asked to switch her current feeling (idle/blink/happy/sad/angry/sorry/working/speaking), call set_floating_character_pose(feeling=...).]")
@@ -376,27 +386,7 @@ class AgentOrchestrator(
             val maxToolSteps = if (isCodeSelfModRequest && ghCloudConfig.isReady) 24 else 16
             for (stepIdx in 0 until maxToolSteps) {
                 val basePct = (12 + stepIdx * 9).coerceAtMost(88)
-                if (isCodeSelfModRequest && ghCloudConfig.isReady && !didRunCloudEdit) {
-            accumulatedText.clear()
-            val honestMsg = if (cloudErrorEncountered != null) {
-                "Boss, GitHub Cloud Self-Build me error aaya: $cloudErrorEncountered. Isliye code edit nahi ho paya — kripya Settings me GitHub config/PAT check karein."
-            } else {
-                "Boss, maine GitHub se source code read kiya tha lekin edit commit (`cloud_edit_file`) complete nahi ho paya. Maine koi jhootha/fake change apply nahi kiya — ek baar phir se bolein ya thoda specific batayein."
-            }
-            accumulatedText.append(honestMsg)
-            onPartialResponse(honestMsg)
-        } else if (didRunCloudEdit && !lastCloudBuildSucceeded) {
-            accumulatedText.clear()
-            val buildFailMsg = if (!lastCloudBuildError.isNullOrBlank()) {
-                "Boss, maine code edit GitHub par commit kiya tha, lekin Cloud APK Build fail ho gaya:\n$lastCloudBuildError\nIsliye naya update install nahi hua hai."
-            } else {
-                "Boss, maine code edit GitHub par commit kar diya hai, lekin Cloud APK Build abhi complete/verify nahi hua. Ek minute baad 'Check cloud_build_status and install' bolein."
-            }
-            accumulatedText.append(buildFailMsg)
-            onPartialResponse(buildFailMsg)
-        }
-
-        if (didRunTools) {
+                if (didRunTools) {
                     ai.jarvis.app.floating.LiveCaptionManager.onProgress(
                         basePct,
                         "Step ${stepIdx + 1} thinking..."
