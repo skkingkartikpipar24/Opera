@@ -4,32 +4,23 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#101315"
+        android:fillColor="#0F172A"
         android:pathData="M0,0h108v108h-108z" />
-    <!-- Outer precision ring -->
+    <!-- Outer neon purple ring -->
     <path
-        android:strokeColor="#343C40"
-        android:strokeWidth="1.5"
-        android:pathData="M54,18 A36,36 0 1,1 53.9,18" />
-    <!-- Segmented arc -->
+        android:strokeColor="#A855F7"
+        android:strokeWidth="3"
+        android:pathData="M54,16 A38,38 0 1,1 53.9,16" />
+    <!-- Glowing lavender letter O -->
     <path
-        android:strokeColor="#A9D5D8"
-        android:strokeWidth="2.5"
+        android:strokeColor="#C084FC"
+        android:strokeWidth="8"
         android:strokeLineCap="round"
-        android:pathData="M30,34 A32,32 0 0,1 78,34" />
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M54,30 A24,24 0 1,0 54,78 A24,24 0 1,0 54,30 Z" />
+    <!-- Center glowing core spark -->
     <path
-        android:strokeColor="#A9D5D8"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
-        android:pathData="M78,74 A32,32 0 0,1 30,74" />
-    <!-- Central geometric core -->
-    <path
-        android:fillColor="#191E21"
-        android:strokeColor="#A9D5D8"
-        android:strokeWidth="2"
-        android:pathData="M54,34 L72,54 L54,74 L36,54 Z" />
-    <!-- Inner neural dot -->
-    <path
-        android:fillColor="#F2F3F1"
-        android:pathData="M54,50 A4,4 0 1,1 53.9,50" />
+        android:fillColor="#EC4899"
+        android:pathData="M54,48 A6,6 0 1,1 53.9,48" />
 </vector>
