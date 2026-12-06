@@ -1146,13 +1146,14 @@ fun ExactComposerBar(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        // Single '+' Icon for ALL Media Upload Options
+        // Single '+' Icon for ALL Media Upload Options inside a blurred/translucent circle
         Box(
             modifier = Modifier
                 .padding(bottom = 2.dp)
-                .size(36.dp)
+                .size(38.dp)
                 .clip(CircleShape)
-                .background(if (isMediaMenuVisible) accentCol.copy(alpha = 0.2f) else composerBg)
+                .background(Color.White.copy(alpha = 0.12f))
+                .border(0.5.dp, Color.White.copy(alpha = 0.2f), CircleShape)
                 .clickable { onToggleMediaMenu() },
             contentAlignment = Alignment.Center
         ) {
@@ -1166,12 +1167,13 @@ fun ExactComposerBar(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Center Rounded Pill Input Container that auto-expands with prompt size!
+        // Center Rounded Pill Input Container with Water / Glassmorphism effect
         Column(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(cornerDp))
-                .background(composerBg)
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(cornerDp))
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
             // Attached Media Chip (if selected)
