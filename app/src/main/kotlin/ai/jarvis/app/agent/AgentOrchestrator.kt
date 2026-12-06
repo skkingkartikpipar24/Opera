@@ -119,6 +119,26 @@ class AgentOrchestrator(
 
         val cleanLower = userInput.lowercase().trim().replace(Regex("""[.,!?]"""), "")
 
+        val wantsDisableMic = Regex("""(?i)^(opera\s+)?(disa?ble\s+mic|mic\s+disa?ble|mic\s+band(\s+karo?)?|mic\s+off|turn\s+off\s+mic|mute\s+mic|kuch\s+mat\s+suno|kuch\s+na\s+suno|sunna\s+band(\s+karo?)?)$""").matches(cleanLower)
+        if (wantsDisableMic) {
+            ai.jarvis.app.voice.WakeWordDetectionService.disableMic(context)
+            val msg = "Mic completely band kar diya gaya hai. Ab main kuch nahi sunungi — wapas on karne ke liye 'enable mic' likhein."
+            onPartialResponse(msg)
+            val state = AgentTurnState.Completed(msg)
+            _agentState.value = state
+            return state
+        }
+
+        val wantsEnableMic = Regex("""(?i)^(opera\s+)?(enable\s+mic|mic\s+enable|mic\s+chalu(\s+karo?)?|mic\s+on|turn\s+on\s+mic|unmute\s+mic)$""").matches(cleanLower)
+        if (wantsEnableMic) {
+            ai.jarvis.app.voice.WakeWordDetectionService.enableMic(context)
+            val msg = "Mic wapas chalu ho gaya hai. Ab main sun rahi hoon!"
+            onPartialResponse(msg)
+            val state = AgentTurnState.Completed(msg)
+            _agentState.value = state
+            return state
+        }
+
         if (cleanLower == "open edit panel" ||
             cleanLower == "open edit pannel" ||
             cleanLower == "edit panel kholo" ||

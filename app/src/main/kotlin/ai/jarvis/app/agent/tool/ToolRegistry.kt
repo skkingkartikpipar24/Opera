@@ -1000,6 +1000,18 @@ class ToolRegistry(context: Context) {
         registerAlias("read_screen", "inspect_screen")
         registerAlias("click_element", "click_screen_element")
         registerAlias("touch_screen", "click_coordinates")
+
+        register(
+            ToolDefinition(
+                name = "set_mic_state",
+                description = "Disables or enables OPERA's microphone and background wake-word listening. Set enabled=false when the user says 'disable mic', 'mic band karo', 'mic off', 'mute mic', or 'kuch mat suno'. Set enabled=true when the user says 'enable mic', 'mic on', or 'mic chalu karo'.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("enabled", "boolean", "false to completely disable mic & stop listening; true to re-enable mic", isRequired = true)
+                )
+            )
+        )
     }
 
     private fun registerAlias(aliasName: String, canonicalName: String) {

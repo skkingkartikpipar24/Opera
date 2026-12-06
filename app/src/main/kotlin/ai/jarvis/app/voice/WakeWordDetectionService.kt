@@ -43,6 +43,11 @@ class WakeWordDetectionService : Service() {
         const val ACTION_STOP = "ai.jarvis.app.voice.STOP_WAKE_WORD"
         const val ACTION_PAUSE = "ai.jarvis.app.voice.PAUSE_WAKE_WORD"
         const val ACTION_RESUME = "ai.jarvis.app.voice.RESUME_WAKE_WORD"
+        const val ACTION_DISABLE_MIC = "ai.jarvis.app.voice.DISABLE_MIC"
+        const val ACTION_ENABLE_MIC = "ai.jarvis.app.voice.ENABLE_MIC"
+
+        private const val MIC_PREFS = "opera_mic_prefs"
+        private const val KEY_MIC_DISABLED = "mic_disabled"
 
         var isServiceRunning = false
             private set
@@ -54,6 +59,65 @@ class WakeWordDetectionService : Service() {
 
         private val _isMicListening = MutableStateFlow(false)
         val isMicListening: StateFlow<Boolean> = _isMicListening.asStateFlow()
+
+        private val _isMicDisabled = MutableStateFlow(false)
+        val isMicDisabled: StateFlow<Boolean> = _isMicDisabled.asStateFlow()
+
+        fun isMicHardDisabled(context: Context): Boolean {
+            val disabled = context.getSharedPreferences(MIC_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_MIC_DISABLED, false)
+            _isMicDisabled.value = disabled
+            return disabled
+        }
+
+        private fun saveMicDisabled(context: Context, disabled: Boolean) {
+            context.getSharedPreferences(MIC_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_MIC_DISABLED, disabled)
+                .apply()
+            _isMicDisabled.value = disabled
+        }
+
+        fun disableMic(context: Context) {
+            saveMicDisabled(context, true)
+            isPaused = true
+            _isMicListening.value = false
+            instance?.let { svc ->
+                svc.mainHandler.post {
+                    svc.mainHandler.removeCallbacksAndMessages(null)
+                    svc.oneShotCallback = null
+                    svc.oneShotErrorCallback = null
+                    svc.stopListening()
+                    svc.updateNotification(
+                        "OPERA Mic Disabled (Muted)",
+                        "Kuch nahi sun rahi — 'enable mic' likhein ya Resume Mic dabayein"
+                    )
+                }
+            }
+            try {
+                if (isServiceRunning) {
+                    val intent = Intent(context, WakeWordDetectionService::class.java).apply {
+                        action = ACTION_DISABLE_MIC
+                    }
+                    context.startService(intent)
+                }
+            } catch (_: Exception) {}
+        }
+
+        fun enableMic(context: Context) {
+            saveMicDisabled(context, false)
+            isPaused = false
+            try {
+                val intent = Intent(context, WakeWordDetectionService::class.java).apply {
+                    action = if (isServiceRunning) ACTION_ENABLE_MIC else ACTION_START
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isServiceRunning) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Exception) {}
+        }
 
         fun start(context: Context) {
             val intent = Intent(context, WakeWordDetectionService::class.java).apply {
@@ -157,6 +221,7 @@ class WakeWordDetectionService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        isMicHardDisabled(this)
         createNotificationChannel()
     }
 
@@ -168,13 +233,27 @@ class WakeWordDetectionService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_DISABLE_MIC -> {
+                saveMicDisabled(this, true)
+                isPaused = true
+                mainHandler.removeCallbacksAndMessages(null)
+                oneShotCallback = null
+                oneShotErrorCallback = null
+                stopListening()
+                updateNotification(
+                    "OPERA Mic Disabled (Muted)",
+                    "Kuch nahi sun rahi — 'enable mic' likhein ya Resume Mic dabayein"
+                )
+                return START_STICKY
+            }
             ACTION_PAUSE -> {
                 isPaused = true
                 updateNotification("OPERA Voice Paused", "Background listening paused.")
                 stopListening()
                 return START_STICKY
             }
-            ACTION_RESUME -> {
+            ACTION_ENABLE_MIC, ACTION_RESUME -> {
+                saveMicDisabled(this, false)
                 isPaused = false
                 updateNotification("OPERA Active (Background)", "Listening for 'Opera'...")
                 scheduleNextListeningCycle(100L)
@@ -182,9 +261,21 @@ class WakeWordDetectionService : Service() {
             }
             else -> {
                 isServiceRunning = true
-                isPaused = false
-                startForeground(NOTIFICATION_ID, buildNotification("OPERA Active (Background)", "Listening 24/7 for 'Opera'..."))
-                scheduleNextListeningCycle(300L)
+                val hardDisabled = isMicHardDisabled(this)
+                isPaused = hardDisabled
+                if (hardDisabled) {
+                    startForeground(
+                        NOTIFICATION_ID,
+                        buildNotification(
+                            "OPERA Mic Disabled (Muted)",
+                            "Kuch nahi sun rahi — 'enable mic' likhein ya Resume Mic dabayein"
+                        )
+                    )
+                    stopListening()
+                } else {
+                    startForeground(NOTIFICATION_ID, buildNotification("OPERA Active (Background)", "Listening 24/7 for 'Opera'..."))
+                    scheduleNextListeningCycle(300L)
+                }
             }
         }
         return START_STICKY
@@ -220,6 +311,10 @@ class WakeWordDetectionService : Service() {
     }
 
     fun triggerOneShotListening(onResult: (String) -> Unit, onError: ((String) -> Unit)? = null) {
+        if (_isMicDisabled.value || isMicHardDisabled(this)) {
+            onError?.invoke("Mic is disabled. Type 'enable mic' to turn it back on.")
+            return
+        }
         mainHandler.post {
             oneShotCallback = onResult
             oneShotErrorCallback = onError
@@ -247,21 +342,23 @@ class WakeWordDetectionService : Service() {
                 VoiceActivationManager.setTtsSpeaking(false)
                 ai.jarvis.app.floating.LiveCaptionManager.onIdle()
                 onDone?.invoke()
-                scheduleNextListeningCycle(300L)
+                if (!_isMicDisabled.value) {
+                    scheduleNextListeningCycle(300L)
+                }
             }
         }
     }
 
     private fun scheduleNextListeningCycle(delayMs: Long = 200L) {
-        if (!isServiceRunning || isPaused) return
+        if (!isServiceRunning || isPaused || _isMicDisabled.value) return
         mainHandler.postDelayed({
-            if (!isServiceRunning || isPaused) return@postDelayed
+            if (!isServiceRunning || isPaused || _isMicDisabled.value) return@postDelayed
             startListeningInternal()
         }, delayMs)
     }
 
     private fun startListeningInternal() {
-        if (!isServiceRunning || isPaused) return
+        if (!isServiceRunning || isPaused || _isMicDisabled.value) return
 
         // 0. MEDIA PLAYBACK PROTECTION:
         // Pause mic for external music/videos (YouTube/Spotify), but allow barge-in listening during Opera's own TTS!
@@ -373,6 +470,13 @@ class WakeWordDetectionService : Service() {
     }
 
     private fun handleBackgroundOperaCommand(cleanCmd: String) {
+        val cmdLower = cleanCmd.lowercase(Locale.ROOT).trim().replace(Regex("""[.,!?]"""), "")
+        val wantsDisableMic = Regex("""(?i)\b(disa?ble\s+mic|mic\s+disa?ble|mic\s+band|mic\s+off|turn\s+off\s+mic|mute\s+mic|kuch\s+mat\s+suno|kuch\s+na\s+suno|sunna\s+band)\b""").containsMatchIn(cmdLower)
+        if (wantsDisableMic) {
+            disableMic(applicationContext)
+            speakDirectly("Theek hai, mic band kar diya hai. Ab main kuch nahi sunungi.")
+            return
+        }
         serviceScope.launch {
             try {
                 VoiceActivationManager.setTtsSpeaking(true)
@@ -498,11 +602,13 @@ class WakeWordDetectionService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val pauseIntent = PendingIntent.getService(
+        val pauseOrResumeIntent = PendingIntent.getService(
             this,
             1,
-            Intent(this, WakeWordDetectionService::class.java).apply { action = ACTION_PAUSE },
-            PendingIntent.FLAG_IMMUTABLE
+            Intent(this, WakeWordDetectionService::class.java).apply {
+                action = if (_isMicDisabled.value) ACTION_ENABLE_MIC else ACTION_PAUSE
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
         val stopIntent = PendingIntent.getService(
@@ -518,7 +624,11 @@ class WakeWordDetectionService : Service() {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(launchIntent)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Pause", pauseIntent)
+            .addAction(
+                if (_isMicDisabled.value) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
+                if (_isMicDisabled.value) "Resume Mic" else "Pause",
+                pauseOrResumeIntent
+            )
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()

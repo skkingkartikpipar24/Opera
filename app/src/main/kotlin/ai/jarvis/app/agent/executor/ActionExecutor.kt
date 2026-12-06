@@ -120,6 +120,7 @@ class ActionExecutor(val context: Context) {
                 "share_content_intent" -> executeShareContentIntent(arguments)
                 "query_content_provider" -> executeQueryContentProvider(arguments)
                 "execute_privileged_shell" -> executePrivilegedShell(arguments)
+                "set_mic_state", "disable_mic", "enable_mic" -> executeSetMicState(toolName, arguments)
                 else -> ActionExecutionResult.failure(toolName, "Unknown tool executor handler: $toolName")
             }
         } catch (e: Exception) {
@@ -1516,5 +1517,33 @@ class ActionExecutor(val context: Context) {
         val res = ai.jarvis.app.device.AndroidExecutionRouter(context).executePrivilegedShell(cmd)
         return if (res.ok) ActionExecutionResult.success("execute_privileged_shell", "[${res.layerUsed}]\n${res.summary}")
         else ActionExecutionResult.failure("execute_privileged_shell", res.error ?: "Shell execution failed")
+    }
+
+    private fun executeSetMicState(toolName: String, arguments: Map<String, Any?>): ActionExecutionResult {
+        val enabled = when (toolName) {
+            "disable_mic" -> false
+            "enable_mic" -> true
+            else -> {
+                val raw = arguments["enabled"]
+                when (raw) {
+                    is Boolean -> raw
+                    is String -> raw.equals("true", ignoreCase = true)
+                    else -> false
+                }
+            }
+        }
+        return if (!enabled) {
+            ai.jarvis.app.voice.WakeWordDetectionService.disableMic(context)
+            ActionExecutionResult.success(
+                "set_mic_state",
+                "Mic completely band kar diya gaya hai. Ab OPERA kuch bhi nahi sunegi. Wapas on karne ke liye 'enable mic' bolein/likhein."
+            )
+        } else {
+            ai.jarvis.app.voice.WakeWordDetectionService.enableMic(context)
+            ActionExecutionResult.success(
+                "set_mic_state",
+                "Mic wapas chalu ho gaya hai. Ab OPERA sun rahi hai."
+            )
+        }
     }
 }

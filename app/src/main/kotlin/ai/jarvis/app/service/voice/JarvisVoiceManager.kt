@@ -383,6 +383,17 @@ class JarvisVoiceManager(private val context: Context) : RecognitionListener {
         onResult: (String) -> Unit,
         onError: ((String) -> Unit)? = null
     ) {
+        if (ai.jarvis.app.voice.WakeWordDetectionService.isMicHardDisabled(context)) {
+            mainHandler.post {
+                android.widget.Toast.makeText(
+                    context,
+                    "Mic is disabled. Say/type 'enable mic' or tap Resume Mic in notification.",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+            onError?.invoke("Mic is disabled.")
+            return
+        }
         this.onSpeechResultListener = onResult
         this.onSpeechErrorListener = onError
         isContinuousListening = false
@@ -400,9 +411,11 @@ class JarvisVoiceManager(private val context: Context) : RecognitionListener {
             if (_voiceState.value == JarvisVoiceState.LISTENING) {
                 setVoiceState(JarvisVoiceState.IDLE)
             }
-            try {
-                ai.jarvis.app.voice.WakeWordDetectionService.resume(context)
-            } catch (_: Exception) {}
+            if (!ai.jarvis.app.voice.WakeWordDetectionService.isMicHardDisabled(context)) {
+                try {
+                    ai.jarvis.app.voice.WakeWordDetectionService.resume(context)
+                } catch (_: Exception) {}
+            }
         }
     }
 
@@ -751,9 +764,11 @@ class JarvisVoiceManager(private val context: Context) : RecognitionListener {
 
         if (!isContinuousListening) {
             setVoiceState(JarvisVoiceState.IDLE)
-            try {
-                ai.jarvis.app.voice.WakeWordDetectionService.resume(context)
-            } catch (_: Exception) {}
+            if (!ai.jarvis.app.voice.WakeWordDetectionService.isMicHardDisabled(context)) {
+                try {
+                    ai.jarvis.app.voice.WakeWordDetectionService.resume(context)
+                } catch (_: Exception) {}
+            }
         } else {
             scheduleNextListeningCycle(delayMs = 150L)
         }
@@ -803,9 +818,11 @@ class JarvisVoiceManager(private val context: Context) : RecognitionListener {
 
         if (!isContinuousListening) {
             setVoiceState(JarvisVoiceState.IDLE)
-            try {
-                ai.jarvis.app.voice.WakeWordDetectionService.resume(context)
-            } catch (_: Exception) {}
+            if (!ai.jarvis.app.voice.WakeWordDetectionService.isMicHardDisabled(context)) {
+                try {
+                    ai.jarvis.app.voice.WakeWordDetectionService.resume(context)
+                } catch (_: Exception) {}
+            }
         } else {
             scheduleNextListeningCycle(delayMs = 150L)
         }
