@@ -216,7 +216,8 @@ fun ConversationScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val savedChats = remember {
         val prefs = context.getSharedPreferences("opera_chats", android.content.Context.MODE_PRIVATE)
-        prefs.getStringSet("chat_titles", emptySet())?.toList() ?: listOf("Current conversation", "Previous session")
+        val set = prefs.getStringSet("chat_titles", emptySet())
+        if (set.isNullOrEmpty()) listOf("Current conversation", "Previous session") else set.toList()
     }
 
     ModalNavigationDrawer(
