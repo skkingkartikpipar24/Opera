@@ -445,6 +445,13 @@ fun JarvisApp() {
                     }
                     currentScreen = JarvisScreen.EDIT_PANEL
                 }
+                is AgentTurnState.OpenMemoryBar -> {
+                    val idx = messages.indexOfFirst { it.id == assistantMsgId }
+                    if (idx != -1) {
+                        messages[idx] = assistantMsg.copy(text = finalState.responseText)
+                    }
+                    currentScreen = JarvisScreen.MEMORY_BAR
+                }
                 is AgentTurnState.Completed -> {
                     val isMediaPlayback = finalState.toolExecution?.toolName == "play_youtube_media" ||
                             (finalState.toolExecution?.output?.get("hasMediaPlayback") == true)
@@ -791,6 +798,9 @@ fun JarvisApp() {
                     },
                     onStopGenerating = { isThinking = false },
                     onAttachMedia = { fileLauncher.launch(arrayOf("*/*")) },
+                    onNavigateBack = { currentScreen = JarvisScreen.CONVERSATION }
+                )
+                JarvisScreen.MEMORY_BAR -> ai.jarvis.app.ui.screens.MemoryBarScreen(
                     onNavigateBack = { currentScreen = JarvisScreen.CONVERSATION }
                 )
             }

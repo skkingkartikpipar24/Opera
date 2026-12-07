@@ -38,6 +38,7 @@ sealed class AgentTurnState {
     data class Processing(val statusText: String) : AgentTurnState()
     data class OpenSystemSettings(val responseText: String) : AgentTurnState()
     data class OpenEditPanel(val responseText: String) : AgentTurnState()
+    data class OpenMemoryBar(val responseText: String) : AgentTurnState()
     data class RequiresConfirmation(
         val toolName: String,
         val arguments: Map<String, Any?>,
@@ -161,6 +162,17 @@ class AgentOrchestrator(
             cleanLower == "edit pannel"
         ) {
             val state = AgentTurnState.OpenEditPanel("Edit Panel active.")
+            _agentState.value = state
+            return state
+        }
+
+        if (cleanLower == "open memory bar" ||
+            cleanLower == "memory bar kholo" ||
+            cleanLower == "memory bar" ||
+            cleanLower == "open memory" ||
+            cleanLower == "memory kholo"
+        ) {
+            val state = AgentTurnState.OpenMemoryBar("Memory Bar active.")
             _agentState.value = state
             return state
         }

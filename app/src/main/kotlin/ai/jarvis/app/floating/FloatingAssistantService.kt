@@ -81,6 +81,8 @@ class FloatingAssistantService : Service() {
     private var windowManager: WindowManager? = null
     private var floatingView: FrameLayout? = null
     private var floatingCaptionView: FloatingCaptionView? = null
+    private var quickTypeOverlayView: android.view.View? = null
+    private val tapHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
@@ -242,6 +244,9 @@ class FloatingAssistantService : Service() {
         var initialTouchX = 0f
         var initialTouchY = 0f
         var isClick = false
+        var tapCount = 0
+        var lastTapAt = 0L
+        var pendingSingleTap: Runnable? = null
         val charManager = FloatingCharacterManager.getInstance(this)
         var activeScale = charManager.characterScale.value
         val scaleDetector = android.view.ScaleGestureDetector(
@@ -289,19 +294,39 @@ class FloatingAssistantService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (isClick) {
-                        Log.i(TAG, "Floating CC tapped: Interrupting speech & triggering voice input.")
-                        ai.jarvis.app.voice.WakeWordDetectionService.stopSpeaking()
-                        backgroundVoiceManager?.stopSpeaking()
-                        ai.jarvis.app.voice.WakeWordDetectionService.startOneShotListening(
-                            onResult = { text ->
-                                val listener = MainActivity.pendingDirectiveListener
-                                if (MainActivity.isActivityVisible && listener != null) {
-                                    listener.invoke(text)
-                                } else {
-                                    handleRecognizedCommandInBackground(text)
-                                }
+                        val now = System.currentTimeMillis()
+                        if (now - lastTapAt <= 650L) {
+                            tapCount++
+                        } else {
+                            tapCount = 1
+                        }
+                        lastTapAt = now
+                        pendingSingleTap?.let { tapHandler.removeCallbacks(it) }
+
+                        if (tapCount >= 3) {
+                            tapCount = 0
+                            Log.i(TAG, "Floating bar TRIPLE-TAPPED: Opening quick-type input overlay.")
+                            showQuickTypeOverlay()
+                        } else {
+                            val singleAction = Runnable {
+                                tapCount = 0
+                                Log.i(TAG, "Floating CC tapped: Interrupting speech & triggering voice input.")
+                                ai.jarvis.app.voice.WakeWordDetectionService.stopSpeaking()
+                                backgroundVoiceManager?.stopSpeaking()
+                                ai.jarvis.app.voice.WakeWordDetectionService.startOneShotListening(
+                                    onResult = { text ->
+                                        val listener = MainActivity.pendingDirectiveListener
+                                        if (MainActivity.isActivityVisible && listener != null) {
+                                            listener.invoke(text)
+                                        } else {
+                                            handleRecognizedCommandInBackground(text)
+                                        }
+                                    }
+                                )
                             }
-                        )
+                            pendingSingleTap = singleAction
+                            tapHandler.postDelayed(singleAction, 320L)
+                        }
                     }
                     true
                 }
@@ -535,9 +560,114 @@ class FloatingAssistantService : Service() {
         }
     }
 
+    private fun showQuickTypeOverlay() {
+        if (quickTypeOverlayView != null) return
+        val wm = windowManager ?: return
+        val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val density = resources.displayMetrics.density
+        val pad = (12 * density).toInt()
+
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(pad, pad, pad, pad)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#EE111320"))
+                cornerRadius = 18 * density
+                setStroke((1.5f * density).toInt(), Color.parseColor("#38BDF8"))
+            }
+        }
+
+        val input = android.widget.EditText(this).apply {
+            hint = "OPERA ko message ya command likhein..."
+            setHintTextColor(Color.parseColor("#9CA3AF"))
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            background = null
+            maxLines = 3
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val sendBtn = android.widget.Button(this).apply {
+            text = "Send"
+            setTextColor(Color.BLACK)
+            textSize = 12f
+            isAllCaps = false
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#38BDF8"))
+                cornerRadius = 12 * density
+            }
+            setPadding((14 * density).toInt(), (6 * density).toInt(), (14 * density).toInt(), (6 * density).toInt())
+            setOnClickListener {
+                val msg = input.text?.toString()?.trim().orEmpty()
+                dismissQuickTypeOverlay()
+                if (msg.isNotBlank()) {
+                    val listener = MainActivity.pendingDirectiveListener
+                    if (MainActivity.isActivityVisible && listener != null) {
+                        listener.invoke(msg)
+                    } else {
+                        handleRecognizedCommandInBackground(msg)
+                    }
+                }
+            }
+        }
+
+        val closeBtn = android.widget.Button(this).apply {
+            text = "✕"
+            setTextColor(Color.parseColor("#F87171"))
+            textSize = 13f
+            background = null
+            setPadding((8 * density).toInt(), (4 * density).toInt(), (8 * density).toInt(), (4 * density).toInt())
+            setOnClickListener { dismissQuickTypeOverlay() }
+        }
+
+        container.addView(input)
+        container.addView(sendBtn)
+        container.addView(closeBtn)
+
+        val overlayParams = WindowManager.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            layoutFlag,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = (90 * density).toInt()
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+
+        try {
+            wm.addView(container, overlayParams)
+            quickTypeOverlayView = container
+            input.requestFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            tapHandler.postDelayed({
+                imm?.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }, 120L)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to show quick type overlay: ${e.message}")
+        }
+    }
+
+    private fun dismissQuickTypeOverlay() {
+        quickTypeOverlayView?.let { v ->
+            try { windowManager?.removeView(v) } catch (_: Exception) {}
+        }
+        quickTypeOverlayView = null
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         isBubbleVisible = false
+        tapHandler.removeCallbacksAndMessages(null)
+        dismissQuickTypeOverlay()
         serviceScope.cancel()
         backgroundVoiceManager?.destroy()
         backgroundVoiceManager = null

@@ -127,6 +127,9 @@ class ActionExecutor(val context: Context) {
                 "learn_all_installed_apps" -> executeLearnAllInstalledApps()
                 "share_media_to_app" -> executeShareMediaToApp(arguments)
                 "confirm_screen_popup" -> executeConfirmScreenPopup(arguments)
+                "save_memory_item" -> executeSaveMemoryItem(arguments)
+                "list_memory_items" -> executeListMemoryItems()
+                "delete_memory_item" -> executeDeleteMemoryItem(arguments)
                 else -> ActionExecutionResult.failure(toolName, "Unknown tool executor handler: $toolName")
             }
         } catch (e: Exception) {
@@ -1678,5 +1681,39 @@ class ActionExecutor(val context: Context) {
             }
         }
         return ActionExecutionResult.failure("confirm_screen_popup", "No standard popup confirmation button found on screen.")
+    }
+
+    private fun executeSaveMemoryItem(arguments: Map<String, Any?>): ActionExecutionResult {
+        val title = (arguments["title"] ?: arguments["key"] ?: "AI Memory")?.toString()?.trim().orEmpty()
+        val content = (arguments["content"] ?: arguments["value"] ?: arguments["text"])?.toString()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: return ActionExecutionResult.failure("save_memory_item", "Missing 'content'.")
+        val entry = ai.jarvis.app.selfmod.MemoryVaultManager.getInstance(context).addMemory(
+            title = title,
+            content = content,
+            addedBy = "AI"
+        )
+        return ActionExecutionResult.success("save_memory_item", "Memory Bar me save ho gaya: '${entry.title}' (ID: ${entry.id})")
+    }
+
+    private fun executeListMemoryItems(): ActionExecutionResult {
+        val list = ai.jarvis.app.selfmod.MemoryVaultManager.getInstance(context).memories.value
+        if (list.isEmpty()) {
+            return ActionExecutionResult.success("list_memory_items", "Memory Bar abhi khali hai.")
+        }
+        val text = list.joinToString("\n") { m ->
+            val media = if (!m.mediaFileName.isNullOrBlank()) " [Media: ${m.mediaFileName}]" else ""
+            "- [${m.id}] (${m.addedBy}) ${m.title}: ${m.content}$media"
+        }
+        return ActionExecutionResult.success("list_memory_items", text)
+    }
+
+    private fun executeDeleteMemoryItem(arguments: Map<String, Any?>): ActionExecutionResult {
+        val q = (arguments["id_or_title"] ?: arguments["id"] ?: arguments["title"])?.toString()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: return ActionExecutionResult.failure("delete_memory_item", "Missing 'id_or_title'.")
+        val ok = ai.jarvis.app.selfmod.MemoryVaultManager.getInstance(context).deleteMemory(q)
+        return if (ok) ActionExecutionResult.success("delete_memory_item", "Memory item '$q' delete kar diya gaya.")
+        else ActionExecutionResult.failure("delete_memory_item", "Memory item '$q' nahi mila.")
     }
 }

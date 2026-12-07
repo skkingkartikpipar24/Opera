@@ -1079,6 +1079,37 @@ class ToolRegistry(context: Context) {
                 )
             )
         )
+        register(
+            ToolDefinition(
+                name = "save_memory_item",
+                description = "Saves a persistent memory/fact/instruction into OPERA's Memory Bar (shared across all new chats). Both User and AI can add items here.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("title", "string", "Short title for the memory item", isRequired = true),
+                    ToolParameter("content", "string", "Detailed information or rule to remember permanently", isRequired = true)
+                )
+            )
+        )
+        register(
+            ToolDefinition(
+                name = "list_memory_items",
+                description = "Lists all saved notes and attached media files in OPERA's persistent Memory Bar.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1
+            )
+        )
+        register(
+            ToolDefinition(
+                name = "delete_memory_item",
+                description = "Deletes an item from OPERA's Memory Bar by its ID or title.",
+                category = ToolCategory.SYSTEM,
+                riskLevel = RiskLevel.LEVEL_1,
+                parameters = listOf(
+                    ToolParameter("id_or_title", "string", "ID or title of the memory item to delete", isRequired = true)
+                )
+            )
+        )
     }
 
     private fun registerAlias(aliasName: String, canonicalName: String) {

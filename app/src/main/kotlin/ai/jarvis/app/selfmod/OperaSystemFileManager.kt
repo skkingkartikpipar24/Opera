@@ -665,6 +665,12 @@ class OperaSystemFileManager private constructor(private val context: Context) {
             sb.appendLine(rulesText)
         }
 
+        val memoriesText = MemoryVaultManager.getInstance(context).formatMemoriesForPrompt()
+        if (memoriesText.isNotBlank()) {
+            sb.appendLine()
+            sb.appendLine(memoriesText)
+        }
+
         val disabledCount = toolRegistry.getAllTools().count { !it.isEnabled }
         if (disabledCount > 0) {
             sb.appendLine()
