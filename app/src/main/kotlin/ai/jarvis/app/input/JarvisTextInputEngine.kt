@@ -20,14 +20,13 @@ class JarvisTextInputEngine(
             ?: screenContext.rawNodes.firstOrNull { it.isEditable || it.className.contains("EditText", true) }
         android.util.Log.i("JarvisTextInput", "pkg=${screenContext.packageName} nodes=${screenContext.rawNodes.size} targetField=${targetField?.className}(editable=${targetField?.isEditable})")
         if (targetField == null) {
-            // Force direct action set text or click focus if node not found
-            return entryExecutor.setTextDirect(text)
+            return ai.jarvis.app.service.accessibility.JarvisAccessibilityService.typeTextIntoFocused(text)
         }
 
         val ok = entryExecutor.enterText(targetField, text)
         android.util.Log.i("JarvisTextInput", "entryExecutor.enterText -> $ok")
         if (!ok) {
-            return entryExecutor.setTextDirect(text)
+            return ai.jarvis.app.service.accessibility.JarvisAccessibilityService.typeTextIntoFocused(text)
         }
         return ok
     }
