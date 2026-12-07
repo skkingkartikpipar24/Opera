@@ -94,6 +94,8 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
         val isContinuous = !spec.mode.equals("once_auto_stop", ignoreCase = true)
         val isActiveChatMode = isContinuous && Regex("""(?i)\b(chat|baat|talk|reply|converse|chatgpt|whatsapp|continue)\b""")
             .containsMatchIn("${spec.watchCondition} ${spec.followUpInstruction}")
+        val isSingleActionGoal = !isActiveChatMode && Regex("""(?i)\b(download|save|open|install|send|share|click)\b""")
+            .containsMatchIn(spec.followUpInstruction)
         val needsVisualFrames = Regex("""(?i)\b(image|photo|picture|pic|draw|generate|create|chatgpt|download|video|render|visual)\b""")
             .containsMatchIn("${spec.watchCondition} ${spec.followUpInstruction} ${spec.targetApp}")
 
@@ -103,6 +105,7 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
         var lastTriggeredReason = ""
         var ticks = 0
         var waitingForOtherPartyAfterReply = false
+        var hasCompletedOneShotAction = false
 
         // Short settle delay so initial action finishes cleanly
         delay(if (isActiveChatMode) 500L else 700L)
@@ -142,6 +145,12 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
                 val signature = "${sc.packageName}|${sc.summaryText.length}|${sc.summaryText.hashCode()}"
                 if (ticks == 0) {
                     baselineSummary = sc.summaryText.take(900)
+                }
+
+                // If a single-action follow-up (e.g. download image, open file) already completed, do not repeat it!
+                if (isSingleActionGoal && hasCompletedOneShotAction) {
+                    delay(1500L)
+                    continue
                 }
 
                 // Skip Gemini API call when screen hasn't changed at all (0ms local check)
@@ -206,12 +215,26 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
                 Log.i(TAG, "Watcher tick=$ticks app=${sc.packageName} triggered=$triggered reason='$reason'")
 
                 if (triggered && reason.isNotBlank() && (isActiveChatMode || reason != lastTriggeredReason)) {
+                    if (isSingleActionGoal && hasCompletedOneShotAction) {
+                        delay(1500L)
+                        continue
+                    }
                     lastTriggeredReason = reason
-                    Log.i(TAG, "Watcher AI condition MET! Reason='$reason'. Waking primary OPERA AI (staying ONLINE until user stops)...")
+                    Log.i(TAG, "Watcher AI condition MET! Reason='$reason'. Waking primary OPERA AI...")
 
+                    if (isSingleActionGoal) {
+                        hasCompletedOneShotAction = true
+                    }
                     wakePrimaryOperaAndExecute(spec, reason, profileManager)
 
-                    // Stay ONLINE & keep watching until user explicitly stops the watcher
+                    if (!isContinuous) {
+                        _isWatching.value = false
+                        LiveCaptionManager.setMonitorOnline(false)
+                        releaseWakeLock()
+                        break
+                    }
+
+                    // Stay ONLINE if continuous mode, without repeating the completed single-shot action
                     waitingForOtherPartyAfterReply = isActiveChatMode
                     delay(1500L)
                     val refreshed = JarvisAccessibilityService.getCurrentScreenContext()

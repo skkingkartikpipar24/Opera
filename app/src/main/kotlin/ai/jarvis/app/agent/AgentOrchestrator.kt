@@ -765,7 +765,7 @@ class AgentOrchestrator(
                 mapOf(
                     "watch_condition" to if (isCont) "Target app chat input is ready or a new reply is visible on screen" else "Requested operation finishes on screen",
                     "follow_up_instruction" to userInput,
-                    "mode" to "continuous",
+                    "mode" to if (isCont) "continuous" else "once_auto_stop",
                     "duration_seconds" to 0
                 )
             )
