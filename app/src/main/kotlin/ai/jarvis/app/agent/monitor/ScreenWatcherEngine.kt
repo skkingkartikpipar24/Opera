@@ -155,8 +155,7 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
                 }
                 lastSignature = signature
 
-                val hasSparseNodes = sc.summaryText.split("@(").size <= 2
-                val mediaItems: List<GeminiMediaItem>? = if (needsVisualFrames && hasSparseNodes) {
+                val mediaItems: List<GeminiMediaItem>? = if (needsVisualFrames) {
                     val b64 = try {
                         JarvisAccessibilityService.captureScreenAsBase64JpegSuspend()
                     } catch (_: Exception) {
@@ -179,7 +178,8 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
                     appendLine("Current Screen UI Elements: ${sc.summaryText.take(1100)}")
                     appendLine()
                     appendLine("Evaluate strictly:")
-                    appendLine("- If generating/loading/creating/streaming ('Stop generating', 'Creating image', spinner) is STILL in progress, return triggered=false.")
+                    appendLine("- IMPORTANT: Apps like ChatGPT often leave a stale 'Creating image' label in accessibility text even AFTER the image is done! Trust the attached screenshot FIRST: if the image is visibly rendered OR 'Reply to ChatGPT' / Share / Copy / Download buttons are visible and 'Stop generating' is NOT shown, generation is FINISHED -> return triggered=true!")
+                    appendLine("- Only return triggered=false if 'Stop generating' button or active loading spinner is still running and no finished image/reply is shown.")
                     if (isActiveChatMode) {
                         appendLine("- If this is active continuous chat and the chat input box is ready (not currently generating/streaming) and either Opera hasn't sent her turn yet OR a new reply from the other AI/person is visible, return triggered=true and summarize the latest visible reply on screen in 'reason'.")
                     } else {

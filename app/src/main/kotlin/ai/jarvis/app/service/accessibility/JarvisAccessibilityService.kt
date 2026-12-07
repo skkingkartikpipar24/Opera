@@ -59,14 +59,23 @@ class JarvisAccessibilityService : AccessibilityService() {
             val service = instance ?: return emptyList()
             val roots = mutableListOf<AccessibilityNodeInfo>()
             try {
-                service.windows
-                    ?.sortedByDescending { it.layer }
-                    ?.forEach { w ->
-                        val r = w.root
-                        if (r != null && (r.packageName?.toString() != service.packageName || ai.jarvis.app.MainActivity.isActivityVisible)) {
-                            roots.add(r)
-                        }
+                val windows = service.windows ?: emptyList()
+                // Prefer focused/active TYPE_APPLICATION window first (never let status/nav bar systemui become primaryRoot)
+                val appWindows = windows
+                    .filter { w ->
+                        val pkg = w.root?.packageName?.toString()
+                        pkg != null &&
+                            pkg != "com.android.systemui" &&
+                            !pkg.contains("inputmethod", ignoreCase = true) &&
+                            (pkg != service.packageName || ai.jarvis.app.MainActivity.isActivityVisible)
                     }
+                    .sortedWith(
+                        compareByDescending<android.view.accessibility.AccessibilityWindowInfo> {
+                            it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+                        }.thenByDescending { it.isActive || it.isFocused }
+                            .thenByDescending { it.layer }
+                    )
+                appWindows.forEach { w -> w.root?.let { roots.add(it) } }
             } catch (_: Exception) {}
             if (roots.isEmpty()) {
                 getActiveWindowRoot()?.let { roots.add(it) }

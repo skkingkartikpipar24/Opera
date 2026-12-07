@@ -53,8 +53,8 @@ class AccessibilityNodeExplorer {
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
 
-        // Capture elements with valid on-screen geometry
-        val isVisible = (node.isVisibleToUser || bounds.height() > 0) && (bounds.width() > 0 && bounds.height() > 0)
+        // Capture strictly visible on-screen elements (ignore invisible stale/cached nodes)
+        val isVisible = node.isVisibleToUser && bounds.width() > 0 && bounds.height() > 0
         val text = if (isPassword) "••••••" else node.text?.toString()
         val desc = if (isPassword) null else node.contentDescription?.toString()
         val viewId = node.viewIdResourceName
