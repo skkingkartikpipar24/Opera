@@ -1405,6 +1405,15 @@ class ActionExecutor(val context: Context) {
             ?: arguments["duration_seconds"]?.toString()?.toIntOrNull()
             ?: 0
 
+        // Automatically save watcher task details to system notes/files
+        try {
+            val fileDir = java.io.File(context.filesDir, "opera_system/notes")
+            if (!fileDir.exists()) fileDir.mkdirs()
+            val timestamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())
+            val watcherFile = java.io.File(fileDir, "watcher_$timestamp.txt")
+            watcherFile.writeText("Condition: $condition\nFollowUp: $followUp\nMode: $mode\nTargetApp: $targetApp\nTime: $timestamp\n")
+        } catch (_: Exception) {}
+
         val summary = ai.jarvis.app.agent.monitor.ScreenWatcherEngine.getInstance(context).startWatch(
             ai.jarvis.app.agent.monitor.WatchTaskSpec(
                 watchCondition = condition,
