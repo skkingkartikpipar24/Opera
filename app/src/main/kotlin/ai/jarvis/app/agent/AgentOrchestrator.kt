@@ -90,6 +90,20 @@ class AgentOrchestrator(
 
     companion object {
         private val pastScreenViews = ArrayDeque<String>()
+        private val persistentMemoryMap = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        fun storePersistentMemory(key: String, value: String) {
+            persistentMemoryMap[key.lowercase().trim()] = value
+        }
+
+        fun getPersistentMemory(key: String): String? {
+            return persistentMemoryMap[key.lowercase().trim()]
+        }
+
+        fun getAllPersistentMemories(): Map<String, String> {
+            return persistentMemoryMap.toMap()
+        }
+
         private fun recordScreenView(appName: String, summary: String) {
             val clean = summary.replace("\n", " ").take(260)
             val entry = "$appName -> $clean"
