@@ -17,11 +17,18 @@ class JarvisTextInputEngine(
     fun enterTextIntoActiveField(text: String, query: String? = null): Boolean {
         val screenContext = JarvisAccessibilityService.getCurrentScreenContext()
         val targetField = JarvisAccessibilityService.getNodeExplorer().findEditableField(screenContext.rawNodes, query)
+            ?: screenContext.rawNodes.firstOrNull { it.isEditable || it.className.contains("EditText", true) }
         android.util.Log.i("JarvisTextInput", "pkg=${screenContext.packageName} nodes=${screenContext.rawNodes.size} targetField=${targetField?.className}(editable=${targetField?.isEditable})")
-        if (targetField == null) return false
+        if (targetField == null) {
+            // Force direct action set text or click focus if node not found
+            return entryExecutor.setTextDirect(text)
+        }
 
         val ok = entryExecutor.enterText(targetField, text)
         android.util.Log.i("JarvisTextInput", "entryExecutor.enterText -> $ok")
+        if (!ok) {
+            return entryExecutor.setTextDirect(text)
+        }
         return ok
     }
 
