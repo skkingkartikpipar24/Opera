@@ -105,7 +105,7 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
         var waitingForOtherPartyAfterReply = false
 
         // Short settle delay so initial action finishes cleanly
-        delay(if (isActiveChatMode) 1500L else 3000L)
+        delay(if (isActiveChatMode) 500L else 700L)
 
         while (kotlinx.coroutines.currentCoroutineContext().isActive && _isWatching.value) {
             try {
@@ -118,50 +118,45 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
                 }
 
                 if (JarvisAccessibilityService.instance == null || !JarvisAccessibilityService.isRunning.value) {
-                    delay(4000L)
+                    delay(1500L)
                     continue
                 }
 
                 // Do not scan while Opera herself is actively executing or speaking
                 val cap = LiveCaptionManager.captionState.value
                 if (cap.isProcessing || cap.isSpeaking) {
-                    delay(2000L)
+                    delay(800L)
                     continue
                 }
 
                 val sc = JarvisAccessibilityService.getCurrentScreenContext()
                 if (sc.packageName == context.packageName) {
                     if (spec.targetApp.isNotBlank() && ticks < 2) {
-                        delay(2500L)
+                        delay(1000L)
                         ticks++
                         continue
                     }
                 }
 
-                val signature = "${sc.packageName}|${sc.summaryText.take(650)}"
+                // Full-screen hash so bottom-screen changes/popups are never missed!
+                val signature = "${sc.packageName}|${sc.summaryText.length}|${sc.summaryText.hashCode()}"
                 if (ticks == 0) {
                     baselineSummary = sc.summaryText.take(900)
-                    lastSignature = signature
-                    ticks++
-                    if (isContinuous && !isActiveChatMode) {
-                        delay(3000L)
-                        continue
-                    }
                 }
 
-                // For passive continuous mode, save API quota when screen hasn't changed at all
-                if (isContinuous && !isActiveChatMode && signature == lastSignature && !needsVisualFrames) {
-                    delay(3500L)
+                // Skip Gemini API call when screen hasn't changed at all (0ms local check)
+                if (ticks > 0 && signature == lastSignature) {
+                    delay(900L)
                     continue
                 }
-                // In active chat mode, after Opera just sent a message, wait until ChatGPT/other side updates the screen
                 if (isActiveChatMode && waitingForOtherPartyAfterReply && signature == lastSignature) {
-                    delay(3000L)
+                    delay(900L)
                     continue
                 }
                 lastSignature = signature
 
-                val mediaItems: List<GeminiMediaItem>? = if (needsVisualFrames) {
+                val hasSparseNodes = sc.summaryText.split("@(").size <= 2
+                val mediaItems: List<GeminiMediaItem>? = if (needsVisualFrames && hasSparseNodes) {
                     val b64 = try {
                         JarvisAccessibilityService.captureScreenAsBase64JpegSuspend()
                     } catch (_: Exception) {
@@ -199,7 +194,8 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
                     history = emptyList(),
                     systemPrompt = "You are a strict JSON-only background screen condition classifier. Output only valid JSON.",
                     includeTools = false,
-                    mediaItems = mediaItems
+                    mediaItems = mediaItems,
+                    overrideModel = GeminiKeyRotationManager.DEFAULT_MODEL
                 ).collect { ev ->
                     if (ev is GeminiStreamEvent.TextChunk) responseBuf.append(ev.text)
                 }
@@ -217,10 +213,10 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
 
                     // Stay ONLINE & keep watching until user explicitly stops the watcher
                     waitingForOtherPartyAfterReply = isActiveChatMode
-                    delay(4500L)
+                    delay(1500L)
                     val refreshed = JarvisAccessibilityService.getCurrentScreenContext()
                     baselineSummary = refreshed.summaryText.take(900)
-                    lastSignature = "${refreshed.packageName}|${refreshed.summaryText.take(650)}"
+                    lastSignature = "${refreshed.packageName}|${refreshed.summaryText.length}|${refreshed.summaryText.hashCode()}"
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -229,7 +225,7 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
             }
 
             ticks++
-            delay(if (needsVisualFrames) 4500L else 3500L)
+            delay(900L)
         }
     }
 
@@ -248,7 +244,7 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
                 convRepo.ensureConversationExists("session_primary", "OPERA Chat")
             }
             val history = withContext(Dispatchers.IO) {
-                try { convRepo.getMessagesSync("session_primary") } catch (_: Exception) { emptyList() }
+                try { convRepo.getMessagesSync("session_primary").takeLast(6) } catch (_: Exception) { emptyList() }
             }
 
             val isChatTask = spec.mode.equals("continuous", ignoreCase = true) &&
