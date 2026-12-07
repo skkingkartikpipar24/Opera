@@ -1401,8 +1401,8 @@ class ActionExecutor(val context: Context) {
         val followUp = arguments["follow_up_instruction"]?.toString()?.takeIf { it.isNotBlank() }
             ?: return ActionExecutionResult.failure("start_background_watcher", "Missing 'follow_up_instruction'.")
         val mode = arguments["mode"]?.toString()?.lowercase()?.let {
-            if (it.contains("cont")) "continuous" else "once"
-        } ?: "once"
+            if (it == "once_auto_stop") "once_auto_stop" else "continuous"
+        } ?: "continuous"
         val targetApp = arguments["target_app"]?.toString()?.trim() ?: ""
         val durationSec = (arguments["duration_seconds"] as? Number)?.toInt()
             ?: arguments["duration_seconds"]?.toString()?.toIntOrNull()

@@ -134,6 +134,31 @@ class AgentOrchestrator(
 
         val cleanLower = userInput.lowercase().trim().replace(Regex("""[.,!?]"""), "")
 
+        val wantsWatcherOn = Regex("""(?i)^(opera\s+)?((on|start|chalu|enable)\s+(the\s+)?(background\s+)?watcher|(background\s+)?watcher\s+(on|start|chalu|enable)(\s+karo?)?)$""").matches(cleanLower)
+        if (wantsWatcherOn) {
+            val res = ai.jarvis.app.agent.monitor.ScreenWatcherEngine.getInstance(context).startWatch(
+                ai.jarvis.app.agent.monitor.WatchTaskSpec(
+                    watchCondition = "Continuously watch live screen for new replies, popups, downloads, or user-relevant screen changes",
+                    followUpInstruction = "Monitor screen continuously and help/act when needed",
+                    mode = "continuous",
+                    durationSeconds = 0
+                )
+            )
+            val msg = "Background Watcher ON kar diya hai! Floating button par 'Online' active hai — jab tak aap band karne ko nahi kahenge, yeh chalta rahega."
+            onPartialResponse(msg)
+            val state = AgentTurnState.Completed(msg)
+            _agentState.value = state
+            return state
+        }
+
+        val wantsWatcherOff = Regex("""(?i)^(opera\s+)?((off|stop|band|disable)\s+(the\s+)?(background\s+)?watcher|(background\s+)?watcher\s+(off|stop|band|disable)(\s+karo?)?)$""").matches(cleanLower)
+        if (wantsWatcherOff) {
+            val msg = ai.jarvis.app.agent.monitor.ScreenWatcherEngine.getInstance(context).stopWatch()
+            onPartialResponse(msg)
+            val state = AgentTurnState.Completed(msg)
+            _agentState.value = state
+            return state
+        }
         val wantsDisableMic = Regex("""(?i)^(opera\s+)?(disa?ble\s+mic|mic\s+disa?ble|mic\s+band(\s+karo?)?|mic\s+off|turn\s+off\s+mic|mute\s+mic|kuch\s+mat\s+suno|kuch\s+na\s+suno|sunna\s+band(\s+karo?)?)$""").matches(cleanLower)
         if (wantsDisableMic) {
             ai.jarvis.app.voice.WakeWordDetectionService.disableMic(context)
@@ -740,8 +765,8 @@ class AgentOrchestrator(
                 mapOf(
                     "watch_condition" to if (isCont) "Target app chat input is ready or a new reply is visible on screen" else "Requested operation finishes on screen",
                     "follow_up_instruction" to userInput,
-                    "mode" to if (isCont) "continuous" else "once",
-                    "duration_seconds" to if (isCont) parsedDurationSec else 0
+                    "mode" to "continuous",
+                    "duration_seconds" to 0
                 )
             )
         }

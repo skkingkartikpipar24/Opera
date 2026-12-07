@@ -37,7 +37,7 @@ import org.json.JSONObject
 data class WatchTaskSpec(
     val watchCondition: String,
     val followUpInstruction: String,
-    val mode: String = "once", // "once" or "continuous"
+    val mode: String = "continuous", // Stays ON until user explicitly stops it
     val targetApp: String = "",
     val durationSeconds: Int = 0
 )
@@ -91,7 +91,7 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
     private suspend fun runWatcherLoop(spec: WatchTaskSpec) {
         val geminiClient = GeminiApiClient(context)
         val profileManager = UserProfileManager(context)
-        val isContinuous = spec.mode.equals("continuous", ignoreCase = true)
+        val isContinuous = !spec.mode.equals("once_auto_stop", ignoreCase = true)
         val isActiveChatMode = isContinuous && Regex("""(?i)\b(chat|baat|talk|reply|converse|chatgpt|whatsapp|continue)\b""")
             .containsMatchIn("${spec.watchCondition} ${spec.followUpInstruction}")
         val needsVisualFrames = Regex("""(?i)\b(image|photo|picture|pic|draw|generate|create|chatgpt|download|video|render|visual)\b""")
@@ -211,25 +211,16 @@ class ScreenWatcherEngine private constructor(private val context: Context) {
 
                 if (triggered && reason.isNotBlank() && (isActiveChatMode || reason != lastTriggeredReason)) {
                     lastTriggeredReason = reason
-                    Log.i(TAG, "Watcher AI condition MET! Reason='$reason'. Waking primary OPERA AI...")
-
-                    if (!isContinuous) {
-                        _isWatching.value = false
-                        LiveCaptionManager.setMonitorOnline(false)
-                        releaseWakeLock()
-                    }
+                    Log.i(TAG, "Watcher AI condition MET! Reason='$reason'. Waking primary OPERA AI (staying ONLINE until user stops)...")
 
                     wakePrimaryOperaAndExecute(spec, reason, profileManager)
 
-                    if (!isContinuous) {
-                        break
-                    } else {
-                        waitingForOtherPartyAfterReply = true
-                        delay(4500L)
-                        val refreshed = JarvisAccessibilityService.getCurrentScreenContext()
-                        baselineSummary = refreshed.summaryText.take(900)
-                        lastSignature = "${refreshed.packageName}|${refreshed.summaryText.take(650)}"
-                    }
+                    // Stay ONLINE & keep watching until user explicitly stops the watcher
+                    waitingForOtherPartyAfterReply = isActiveChatMode
+                    delay(4500L)
+                    val refreshed = JarvisAccessibilityService.getCurrentScreenContext()
+                    baselineSummary = refreshed.summaryText.take(900)
+                    lastSignature = "${refreshed.packageName}|${refreshed.summaryText.take(650)}"
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
