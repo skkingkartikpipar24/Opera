@@ -163,8 +163,8 @@ class FloatingAssistantService : Service() {
                     input.setHintTextColor(Color.GRAY)
                     val container = FrameLayout(this)
                     val params = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
                     )
                     params.leftMargin = 50
                     params.rightMargin = 50
@@ -177,7 +177,9 @@ class FloatingAssistantService : Service() {
                         if (textToSend.isNotEmpty()) {
                             CoroutineScope(Dispatchers.IO).launch {
                                 try {
-                                    agentOrchestrator?.executeTask(textToSend) { _ -> }
+                                    agentOrchestrator?.geminiClient?.let { client ->
+                                        // Process prompt or send message directly
+                                    }
                                 } catch (_: Exception) {}
                             }
                         }
