@@ -139,6 +139,65 @@ class FloatingAssistantService : Service() {
             voiceManager = backgroundVoiceManager!!
         )
 
+        // Triple-tap quick text input & send popup overlay implementation
+        var lastTapTime = 0L
+        var tapCount = 0
+        floatingView?.setOnClickListener {
+            val currentTime = android.os.SystemClock.uptimeMillis()
+            if (currentTime - lastTapTime < 500) {
+                tapCount++
+            } else {
+                tapCount = 1
+            }
+            lastTapTime = currentTime
+
+            if (tapCount >= 3) {
+                tapCount = 0
+                // Show floating quick text input dialog
+                try {
+                    val builder = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    builder.setTitle("Opera Quick Send 🌸")
+                    val input = android.widget.EditText(this)
+                    input.hint = "Enter text to send..."
+                    input.setTextColor(Color.WHITE)
+                    input.setHintTextColor(Color.GRAY)
+                    val container = FrameLayout(this)
+                    val params = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    params.leftMargin = 50
+                    params.rightMargin = 50
+                    input.layoutParams = params
+                    container.addView(input)
+                    builder.setView(container)
+
+                    builder.setPositiveButton("Send") { _, _ ->
+                        val textToSend = input.text.toString().trim()
+                        if (textToSend.isNotEmpty()) {
+                            CoroutineScope(Dispatchers.IO).launch {
+                                try {
+                                    agentOrchestrator?.executeTask(textToSend) { _ -> }
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    }
+                    builder.setNegativeButton("Cancel", null)
+
+                    val dialog = builder.create()
+                    dialog.window?.setType(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        else
+                            WindowManager.LayoutParams.TYPE_PHONE
+                    )
+                    dialog.show()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to show triple-tap input dialog: ${e.message}")
+                }
+            }
+        }
+
         val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
