@@ -49,9 +49,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
-import ai.jarvis.app.ui.components.ClipboardManagerHelper
-import ai.jarvis.app.ui.components.ClipboardBottomSheet
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -97,10 +96,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.jarvis.app.agent.AgentTurnState
+import ai.jarvis.app.data.local.entity.ConversationEntity
 import ai.jarvis.app.model.ChatMessage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import ai.jarvis.app.model.JarvisVoiceState
 import ai.jarvis.app.ui.theme.ChatGptDarkAccent
 import ai.jarvis.app.ui.theme.ChatGptDarkBg
@@ -142,6 +146,11 @@ fun ConversationScreen(
     onSendMessage: (String) -> Unit,
     onStopGeneration: () -> Unit = {},
     onClearChat: () -> Unit,
+    conversations: List<ConversationEntity> = emptyList(),
+    activeConversationId: String = "",
+    onSelectConversation: (String) -> Unit = {},
+    onNewChat: () -> Unit = onClearChat,
+    onDeleteConversation: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onConfirmAction: (toolName: String, arguments: Map<String, Any?>, auditLogId: String) -> Unit = { _, _, _ -> },
     onCancelAction: (toolName: String, auditLogId: String) -> Unit = { _, _ -> },
@@ -214,14 +223,6 @@ fun ConversationScreen(
     val isDrawerOpen = drawerState.isOpen || drawerState.isAnimationRunning
     val blurRadius by animateDpAsState(targetValue = if (isDrawerOpen) 16.dp else 0.dp, label = "drawerBlur")
 
-    // Load saved chat history or sessions if any
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val savedChats = remember {
-        val prefs = context.getSharedPreferences("opera_chats", android.content.Context.MODE_PRIVATE)
-        val set = prefs.getStringSet("chat_titles", emptySet())
-        if (set.isNullOrEmpty()) listOf("Current conversation", "Previous session") else set.toList()
-    }
-
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -268,7 +269,7 @@ fun ConversationScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .border(1.dp, lineCol, RoundedCornerShape(10.dp))
                             .clickable {
-                                onClearChat()
+                                onNewChat()
                                 coroutineScope.launch { drawerState.close() }
                             }
                             .padding(horizontal = 14.dp, vertical = 11.dp),
@@ -300,40 +301,69 @@ fun ConversationScreen(
                         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                     )
 
-                    val savedChats = remember {
-                        emptyList<String>()
-                    }
-
-                    val displayItems = if (savedChats.isEmpty()) {
-                        listOf("New conversation")
+                    if (conversations.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = "No recent chats yet",
+                                color = mutedCol,
+                                fontSize = 13.sp
+                            )
+                        }
                     } else {
-                        savedChats
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        items(displayItems) { title ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        coroutineScope.launch { drawerState.close() }
+                        val dateFormatter = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(conversations, key = { it.id }) { conv ->
+                                val isSelected = conv.id == activeConversationId
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) bubbleCol else Color.Transparent)
+                                        .clickable {
+                                            onSelectConversation(conv.id)
+                                            coroutineScope.launch { drawerState.close() }
+                                        }
+                                        .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = conv.title.ifBlank { "New conversation" },
+                                            color = textCol,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = dateFormatter.format(Date(conv.updatedAt)),
+                                            color = mutedCol,
+                                            fontSize = 10.sp,
+                                            maxLines = 1
+                                        )
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = title,
-                                    color = textCol,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                    IconButton(
+                                        onClick = { onDeleteConversation(conv.id) },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Delete chat",
+                                            tint = mutedCol,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

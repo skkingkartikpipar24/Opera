@@ -255,7 +255,8 @@ fun JarvisApp() {
     val liveUiConfigManager = remember { ai.jarvis.app.selfmod.LiveUiConfigManager.getInstance(context) }
     val liveUiConfig by liveUiConfigManager.config.collectAsState()
 
-    val currentSessionId by remember { mutableStateOf("session_primary") }
+    var currentSessionId by remember { mutableStateOf("session_primary") }
+    val conversations by conversationRepository.getConversations().collectAsState(initial = emptyList())
 
     val userProfile = profileManager.getProfile()
     val defaultWelcomeText = if (userProfile.userName.isNotBlank() && userProfile.userName != "Sir") {
@@ -276,26 +277,38 @@ fun JarvisApp() {
         )
     }
 
-    suspend fun syncMessagesFromDatabase() {
+    fun resetMessagesToWelcome() {
+        messages.clear()
+        messages.add(
+            ChatMessage(
+                id = "m1",
+                isUser = false,
+                text = welcomeText,
+                timestamp = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            )
+        )
+    }
+
+    suspend fun syncMessagesFromDatabase(sessionId: String = currentSessionId) {
         try {
-            conversationRepository.ensureConversationExists(currentSessionId, "OPERA Chat")
-            val saved = conversationRepository.getMessagesSync(currentSessionId)
-            if (saved.isNotEmpty()) {
-                val nonBlank = saved.filter { it.content.isNotBlank() }
-                if (nonBlank.isNotEmpty()) {
-                    messages.clear()
-                    nonBlank.forEach { entity ->
-                        val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(entity.timestamp))
-                        messages.add(
-                            ChatMessage(
-                                id = entity.id,
-                                isUser = entity.isUser,
-                                text = entity.content,
-                                timestamp = timeStr
-                            )
+            conversationRepository.ensureConversationExists(sessionId, "New conversation")
+            val saved = conversationRepository.getMessagesSync(sessionId)
+            val nonBlank = saved.filter { it.content.isNotBlank() }
+            if (nonBlank.isNotEmpty()) {
+                messages.clear()
+                nonBlank.forEach { entity ->
+                    val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(entity.timestamp))
+                    messages.add(
+                        ChatMessage(
+                            id = entity.id,
+                            isUser = entity.isUser,
+                            text = entity.content,
+                            timestamp = timeStr
                         )
-                    }
+                    )
                 }
+            } else {
+                resetMessagesToWelcome()
             }
         } catch (e: Exception) {
             android.util.Log.e("MainActivity", "Failed to load chat history: ${e.message}")
@@ -322,9 +335,9 @@ fun JarvisApp() {
         }
     }
 
-    // Load full persisted conversation history from database on startup
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        syncMessagesFromDatabase()
+    // Load full persisted conversation history from database on startup & session switch
+    androidx.compose.runtime.LaunchedEffect(currentSessionId) {
+        syncMessagesFromDatabase(currentSessionId)
     }
 
     // Hardware Back Navigation
@@ -368,13 +381,23 @@ fun JarvisApp() {
         )
         messages.add(userMsg)
 
+        val activeSession = currentSessionId
         coroutineScope.launch {
             try {
                 conversationRepository.addMessage(
-                    conversationId = currentSessionId,
+                    conversationId = activeSession,
                     isUser = true,
                     content = promptForDisplay
                 )
+                val activeConv = conversations.find { it.id == activeSession }
+                val defaultTitles = setOf("OPERA Chat", "New conversation", "Neural Link Session", "Directive Session")
+                if (activeConv == null || activeConv.title in defaultTitles || activeConv.title.isBlank()) {
+                    val cleanTitle = promptForDisplay.trim().replace(Regex("\\s+"), " ")
+                    val titleSnippet = if (cleanTitle.length > 42) cleanTitle.take(39) + "..." else cleanTitle
+                    if (titleSnippet.isNotBlank()) {
+                        conversationRepository.renameConversation(activeSession, titleSnippet)
+                    }
+                }
             } catch (_: Exception) {}
         }
 
@@ -663,10 +686,43 @@ fun JarvisApp() {
                             agentOrchestrator.resetState()
                         },
                         onClearChat = {
-                            messages.clear()
+                            resetMessagesToWelcome()
                             coroutineScope.launch {
                                 try {
                                     conversationRepository.clearConversation(currentSessionId)
+                                } catch (_: Exception) {}
+                            }
+                        },
+                        conversations = conversations,
+                        activeConversationId = currentSessionId,
+                        onSelectConversation = { convId ->
+                            if (convId != currentSessionId) {
+                                currentSessionId = convId
+                            }
+                        },
+                        onNewChat = {
+                            coroutineScope.launch {
+                                try {
+                                    val newConv = conversationRepository.createNewConversation("New conversation")
+                                    currentSessionId = newConv.id
+                                    resetMessagesToWelcome()
+                                } catch (_: Exception) {}
+                            }
+                        },
+                        onDeleteConversation = { convId ->
+                            coroutineScope.launch {
+                                try {
+                                    conversationRepository.deleteConversation(convId)
+                                    if (convId == currentSessionId) {
+                                        val next = conversations.firstOrNull { it.id != convId }
+                                        if (next != null) {
+                                            currentSessionId = next.id
+                                        } else {
+                                            val fresh = conversationRepository.createNewConversation("New conversation")
+                                            currentSessionId = fresh.id
+                                            resetMessagesToWelcome()
+                                        }
+                                    }
                                 } catch (_: Exception) {}
                             }
                         },
@@ -730,10 +786,12 @@ fun JarvisApp() {
                     onNavigateToPermissions = { currentScreen = JarvisScreen.PERMISSIONS },
                     onNavigateToPrivacy = { currentScreen = JarvisScreen.PRIVACY_CONTROLS },
                     onClearChatHistory = {
-                        messages.clear()
                         coroutineScope.launch {
                             try {
-                                conversationRepository.clearConversation(currentSessionId)
+                                conversationRepository.clearAll()
+                                val fresh = conversationRepository.createNewConversation("New conversation")
+                                currentSessionId = fresh.id
+                                resetMessagesToWelcome()
                             } catch (_: Exception) {}
                         }
                     }
