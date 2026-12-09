@@ -3,6 +3,7 @@ package ai.jarvis.app.ui.screens
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -13,6 +14,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -85,8 +88,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -105,6 +112,7 @@ import ai.jarvis.app.model.ChatMessage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.sin
 import ai.jarvis.app.model.JarvisVoiceState
 import ai.jarvis.app.ui.theme.ChatGptDarkAccent
 import ai.jarvis.app.ui.theme.ChatGptDarkBg
@@ -474,15 +482,20 @@ fun ConversationScreen(
                                         message = msg,
                                         bubbleCol = bubbleCol,
                                         textCol = textCol,
+                                        accentCol = accentCol,
+                                        isDarkTheme = isDarkTheme,
                                         cornerDp = cornerDp
                                     )
                                 } else {
                                     ExactAssistantMessageItem(
                                         message = msg,
                                         appTitle = liveUiConfig.appTitle,
+                                        bubbleCol = bubbleCol,
                                         textCol = textCol,
                                         mutedCol = mutedCol,
                                         accentCol = accentCol,
+                                        isDarkTheme = isDarkTheme,
+                                        cornerDp = cornerDp,
                                         onSpeak = onSpeakMessage
                                     )
                                 }
@@ -754,25 +767,234 @@ fun ExactEmptyStateView(
 }
 
 /**
- * Screen 2: User Message Bubble (Right-aligned rounded container)
+ * Pure glassy water-bubble container with animated internal water waves,
+ * meniscus highlight, rising micro-bubbles, and diagonal glass caustic shimmer.
+ */
+@Composable
+fun GlassWaterBubbleBox(
+    modifier: Modifier = Modifier,
+    cornerDp: androidx.compose.ui.unit.Dp = 20.dp,
+    isDarkTheme: Boolean = true,
+    tintColor: Color,
+    waterAccentColor: Color,
+    phaseOffset: Float = 0f,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerDp)
+    val infiniteTransition = rememberInfiniteTransition(label = "glassWaterBubble")
+
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wavePhase"
+    )
+    val shimmerProgress by infiniteTransition.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerProgress"
+    )
+    val bubbleRise by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "bubbleRise"
+    )
+
+    val glassTop = if (isDarkTheme) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.62f)
+    val glassMid = tintColor.copy(alpha = if (isDarkTheme) 0.24f else 0.30f)
+    val glassBot = waterAccentColor.copy(alpha = if (isDarkTheme) 0.12f else 0.18f)
+
+    val borderBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (isDarkTheme) 0.58f else 0.85f),
+            waterAccentColor.copy(alpha = if (isDarkTheme) 0.32f else 0.45f),
+            Color.White.copy(alpha = if (isDarkTheme) 0.14f else 0.40f)
+        )
+    )
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                brush = Brush.verticalGradient(
+                    colors = listOf(glassTop, glassMid, glassBot)
+                )
+            )
+            .border(width = 1.dp, brush = borderBrush, shape = shape)
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            if (w <= 0f || h <= 0f) return@Canvas
+
+            val p1 = wavePhase + phaseOffset
+            val p2 = -wavePhase * 1.15f + phaseOffset + 1.8f
+
+            // Back water wave
+            val backPath = Path().apply {
+                val baseY = h * 0.58f
+                val amp = (h * 0.065f).coerceIn(3f, 12f)
+                moveTo(0f, h)
+                lineTo(0f, baseY)
+                var x = 0f
+                val step = (w / 24f).coerceAtLeast(6f)
+                while (x <= w + step) {
+                    val nx = x.coerceAtMost(w)
+                    val y = baseY + sin((nx / w) * 2.2f * Math.PI.toFloat() + p2) * amp
+                    lineTo(nx, y)
+                    x += step
+                }
+                lineTo(w, h)
+                close()
+            }
+            drawPath(
+                path = backPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        waterAccentColor.copy(alpha = if (isDarkTheme) 0.16f else 0.20f),
+                        waterAccentColor.copy(alpha = if (isDarkTheme) 0.06f else 0.09f)
+                    ),
+                    startY = h * 0.50f,
+                    endY = h
+                )
+            )
+
+            // Front water wave + liquid meniscus crest
+            val frontPath = Path()
+            val crestPath = Path()
+            val frontBaseY = h * 0.68f
+            val frontAmp = (h * 0.055f).coerceIn(2.5f, 10f)
+            frontPath.moveTo(0f, h)
+            var fx = 0f
+            val fStep = (w / 24f).coerceAtLeast(6f)
+            var firstPoint = true
+            while (fx <= w + fStep) {
+                val nx = fx.coerceAtMost(w)
+                val y = frontBaseY + sin((nx / w) * 2.6f * Math.PI.toFloat() + p1) * frontAmp
+                if (firstPoint) {
+                    frontPath.lineTo(nx, y)
+                    crestPath.moveTo(nx, y)
+                    firstPoint = false
+                } else {
+                    frontPath.lineTo(nx, y)
+                    crestPath.lineTo(nx, y)
+                }
+                fx += fStep
+            }
+            frontPath.lineTo(w, h)
+            frontPath.close()
+
+            drawPath(
+                path = frontPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        waterAccentColor.copy(alpha = if (isDarkTheme) 0.22f else 0.26f),
+                        Color.White.copy(alpha = if (isDarkTheme) 0.06f else 0.14f)
+                    ),
+                    startY = h * 0.62f,
+                    endY = h
+                )
+            )
+            drawPath(
+                path = crestPath,
+                color = Color.White.copy(alpha = if (isDarkTheme) 0.34f else 0.55f),
+                style = Stroke(width = 1.dp.toPx())
+            )
+
+            // Rising micro-bubbles inside the water glass
+            val bubbleSpecs = listOf(
+                Triple(0.18f, 0.0f, 3.2f),
+                Triple(0.56f, 0.35f, 2.4f),
+                Triple(0.82f, 0.68f, 2.8f)
+            )
+            bubbleSpecs.forEach { (xFrac, offset, radiusDp) ->
+                val progress = (bubbleRise + offset) % 1f
+                val cy = h * (0.94f - progress * 0.72f)
+                val cx = w * xFrac + sin(p1 + offset * 6f) * 5f
+                val r = radiusDp.dp.toPx()
+                val alpha = (1f - kotlin.math.abs(progress - 0.5f) * 2f).coerceIn(0f, 1f) * 0.45f
+                drawCircle(
+                    color = Color.White.copy(alpha = alpha * 0.35f),
+                    radius = r,
+                    center = Offset(cx, cy)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = alpha),
+                    radius = r,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 0.8.dp.toPx())
+                )
+            }
+
+            // Diagonal glass caustic shimmer
+            val shimmerX = w * shimmerProgress
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = if (isDarkTheme) 0.09f else 0.22f),
+                        Color.Transparent
+                    ),
+                    start = Offset(shimmerX - w * 0.28f, 0f),
+                    end = Offset(shimmerX + w * 0.28f, h)
+                )
+            )
+
+            // Top glossy glass specular highlight
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (isDarkTheme) 0.20f else 0.42f),
+                        Color.Transparent
+                    ),
+                    startY = 0f,
+                    endY = h * 0.32f
+                )
+            )
+        }
+
+        Box(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            content = content
+        )
+    }
+}
+
+/**
+ * Screen 2: User Message Bubble (Right-aligned pure glassy water bubble)
  */
 @Composable
 fun ExactUserMessageBubble(
     message: ChatMessage,
     bubbleCol: Color,
     textCol: Color,
-    cornerDp: androidx.compose.ui.unit.Dp = 18.dp
+    accentCol: Color = Color(0xFF38BDF8),
+    isDarkTheme: Boolean = true,
+    cornerDp: androidx.compose.ui.unit.Dp = 20.dp
 ) {
+    val phaseOffset = remember(message.id) { (message.id.hashCode() and 0xFF) / 40f }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.82f)
-                .clip(RoundedCornerShape(cornerDp))
-                .background(bubbleCol)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+        GlassWaterBubbleBox(
+            modifier = Modifier.fillMaxWidth(0.82f),
+            cornerDp = cornerDp,
+            isDarkTheme = isDarkTheme,
+            tintColor = bubbleCol,
+            waterAccentColor = Color(0xFF38BDF8),
+            phaseOffset = phaseOffset
         ) {
             Text(
                 text = message.text,
@@ -785,68 +1007,74 @@ fun ExactUserMessageBubble(
 }
 
 /**
- * Screen 2: Assistant Message Item
- * Left-aligned:
- * - Circular logo icon + bold appTitle label
- * - Unboxed text directly on background canvas
- * - Bottom action buttons (copy, voice)
+ * Screen 2: Assistant Message Item (Left-aligned pure glassy water bubble)
  */
 @Composable
 fun ExactAssistantMessageItem(
     message: ChatMessage,
     appTitle: String = "OPERA",
+    bubbleCol: Color = Color(0xFF1E293B),
     textCol: Color,
     mutedCol: Color,
     accentCol: Color,
+    isDarkTheme: Boolean = true,
+    cornerDp: androidx.compose.ui.unit.Dp = 20.dp,
     onSpeak: (String) -> Unit
 ) {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val phaseOffset = remember(message.id) { ((message.id.hashCode() and 0xFF) / 40f) + 1.4f }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start
     ) {
-        // Message Body (Assistant Label Row and Gear Icon removed as requested)
-        Text(
-            text = message.text,
-            color = textCol,
-            fontSize = 14.sp,
-            lineHeight = 22.sp,
-            modifier = Modifier.padding(start = 4.dp)
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Action Icons
-        Row(
-            modifier = Modifier
-                .padding(start = 4.dp)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        GlassWaterBubbleBox(
+            modifier = Modifier.fillMaxWidth(0.88f),
+            cornerDp = cornerDp,
+            isDarkTheme = isDarkTheme,
+            tintColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFE0F2FE),
+            waterAccentColor = accentCol,
+            phaseOffset = phaseOffset
         ) {
-            Icon(
-                imageVector = Icons.Outlined.ContentCopy,
-                contentDescription = "Copy",
-                tint = mutedCol,
-                modifier = Modifier
-                    .size(16.dp)
-                    .clickable {
-                        clipboardManager.setText(AnnotatedString(message.text))
-                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                    }
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = message.text,
+                    color = textCol,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp
+                )
 
-            Icon(
-                imageVector = Icons.Outlined.VolumeUp,
-                contentDescription = "Speak",
-                tint = mutedCol,
-                modifier = Modifier
-                    .size(16.dp)
-                    .clickable { onSpeak(message.text) }
-            )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Action Icons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = "Copy",
+                        tint = mutedCol,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable {
+                                clipboardManager.setText(AnnotatedString(message.text))
+                                Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                            }
+                    )
+
+                    Icon(
+                        imageVector = Icons.Outlined.VolumeUp,
+                        contentDescription = "Speak",
+                        tint = mutedCol,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable { onSpeak(message.text) }
+                    )
+                }
+            }
         }
     }
 }
